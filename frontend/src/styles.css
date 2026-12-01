@@ -359,6 +359,56 @@ body,
   color: var(--warn-text);
 }
 
+/* Commute alerts */
+.link-button {
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.link-button:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.link-button:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.alert-note {
+  margin-top: 4px;
+  color: #15803d;
+  font-size: 12px;
+}
+
+.alert-note--error {
+  color: var(--bad);
+}
+
+.saved-alert {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 2px;
+  font-size: 13px;
+}
+
+.saved-alert .ranking__name small {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.saved-alert .link-button {
+  margin: 0 0 0 auto;
+}
+
 /* Fallback mode banner, top centre (right of the panel on wide screens) */
 .fallback {
   position: absolute;

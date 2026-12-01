@@ -65,7 +65,8 @@ services:
       redis:
         condition: service_healthy
 
-  # Every 5 minutes, judges trips that ended over an hour ago: ghost, late, bunched.
+  # Every 5 minutes, judges trips that ended over an hour ago (ghost, late, bunched);
+  # every minute, sends commute alerts.
   jobs:
     build: ./backend
     command: python -m app.jobs
@@ -74,6 +75,8 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+      redis:
+        condition: service_healthy
 
   # The built map app behind Caddy, which also forwards /api and /ws to the API.
   web:

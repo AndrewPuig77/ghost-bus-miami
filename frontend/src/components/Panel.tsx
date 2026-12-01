@@ -1,5 +1,6 @@
 import { routeLabel, type Route } from "../api";
 import { FRESHNESS, FRESHNESS_ORDER, type Freshness } from "../freshness";
+import { MyAlerts } from "./MyAlerts";
 import { ReportCardList } from "./ReportCardList";
 import { RouteReportCard } from "./RouteReportCard";
 import { TodayCard } from "./TodayCard";
@@ -72,6 +73,8 @@ export function Panel(props: Props) {
         <summary className="field__label">All route report cards</summary>
         <ReportCardList onSelectRoute={onSelectRoute} />
       </details>
+
+      <MyAlerts />
     </aside>
   );
 }

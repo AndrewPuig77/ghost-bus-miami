@@ -9,6 +9,7 @@ import {
   type Departures,
   type Stop,
 } from "../api";
+import { alertForDeparture, useAlertsAvailable } from "../alerts";
 import { RouteBadge } from "./RouteBadge";
 
 const MIN_TRIPS_FOR_MISS_RATE = 5;
@@ -49,6 +50,7 @@ export function StopLayer({ routeId, color }: Props) {
 }
 
 function StopDepartures({ stop, routeId }: { stop: Stop; routeId: string }) {
+  const alertsAvailable = useAlertsAvailable();
   const [data, setData] = useState<Departures | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -76,7 +78,12 @@ function StopDepartures({ stop, routeId }: { stop: Stop; routeId: string }) {
       {data && data.departures.length > 0 && (
         <ul className="departures">
           {data.departures.map((d) => (
-            <DepartureRow key={d.trip_id} departure={d} />
+            <DepartureRow
+              key={d.trip_id}
+              departure={d}
+              stopId={stop.stop_id}
+              alertsAvailable={alertsAvailable}
+            />
           ))}
         </ul>
       )}
@@ -91,7 +98,13 @@ const LIVE_LABEL = {
   unknown: "Live data unavailable",
 } as const;
 
-function DepartureRow({ departure: d }: { departure: Departure }) {
+interface RowProps {
+  departure: Departure;
+  stopId: string;
+  alertsAvailable: boolean;
+}
+
+function DepartureRow({ departure: d, stopId, alertsAvailable }: RowProps) {
   const h = d.history;
   return (
     <li className={d.live.status === "canceled" ? "departure departure--canceled" : "departure"}>
@@ -119,6 +132,46 @@ function DepartureRow({ departure: d }: { departure: Departure }) {
           </span>
         )}
       </div>
+      {alertsAvailable && <AlertButton departure={d} stopId={stopId} />}
     </li>
+  );
+}
+
+type AlertState =
+  | { kind: "idle" }
+  | { kind: "saving" }
+  | { kind: "saved" }
+  | { kind: "error"; message: string };
+
+/** One tap: get a notification if this bus is canceled or isn't tracking on future days. */
+function AlertButton({ departure, stopId }: { departure: Departure; stopId: string }) {
+  const [state, setState] = useState<AlertState>({ kind: "idle" });
+
+  const save = () => {
+    setState({ kind: "saving" });
+    alertForDeparture(departure, stopId)
+      .then(() => setState({ kind: "saved" }))
+      .catch((e: unknown) =>
+        setState({ kind: "error", message: e instanceof Error ? e.message : String(e) }),
+      );
+  };
+
+  if (state.kind === "saved") {
+    return <div className="alert-note">Alert saved. See "My alerts" in the panel.</div>;
+  }
+  return (
+    <>
+      <button
+        type="button"
+        className="link-button"
+        onClick={save}
+        disabled={state.kind === "saving"}
+      >
+        {state.kind === "saving" ? "Saving…" : "Alert me about this bus"}
+      </button>
+      {state.kind === "error" && (
+        <div className="alert-note alert-note--error">{state.message}</div>
+      )}
+    </>
   );
 }

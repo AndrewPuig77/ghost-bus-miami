@@ -20,7 +20,10 @@ export default function App() {
   const service = useServiceStatus();
 
   const [routes, setRoutes] = useState<Route[]>([]);
-  const [selectedRouteId, setSelectedRouteId] = useState("");
+  // A notification opens /?route=<id>, so start on that route.
+  const [selectedRouteId, setSelectedRouteId] = useState(
+    () => new URLSearchParams(window.location.search).get("route") ?? "",
+  );
   const [showOutOfService, setShowOutOfService] = useState(false);
   const [shapes, setShapes] = useState<ShapeCollection | null>(null);
 
