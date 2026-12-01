@@ -48,6 +48,29 @@ export interface ShapeCollection {
   }[];
 }
 
+export type TripStatus = "completed" | "partial" | "canceled" | "ghost" | "no_data";
+
+export interface RouteRanking {
+  route_id: string;
+  short_name: string | null;
+  long_name: string | null;
+  color: string | null;
+  text_color: string | null;
+  trips: number;
+  ghost: number;
+  canceled: number;
+  missed_pct: number;
+}
+
+export interface TodaySummary {
+  service_date: string | null; // null until the detection job has judged any trips
+  updated_at?: string | null;
+  trips?: Record<TripStatus, number>;
+  on_time_pct?: number | null;
+  bunching_events?: number;
+  worst_routes?: RouteRanking[];
+}
+
 async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(path, { signal });
   if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
@@ -59,6 +82,8 @@ export const fetchStatus = (signal?: AbortSignal) => getJson<StatusResponse>("/a
 export const fetchShapes = (routeId: string, signal?: AbortSignal) =>
   getJson<ShapeCollection>(`/api/routes/${encodeURIComponent(routeId)}/shapes`, signal);
 
-export function routeLabel(route: Route): string {
+export const fetchToday = (signal?: AbortSignal) => getJson<TodaySummary>("/api/today", signal);
+
+export function routeLabel(route: Pick<Route, "route_id" | "short_name">): string {
   return route.short_name ?? route.route_id;
 }
