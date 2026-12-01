@@ -1,0 +1,91 @@
+"""Reliability endpoints over the detection test's tiny schedule (see test_detection_job)."""
+
+from datetime import datetime, timedelta
+
+import psycopg
+import pytest
+from fastapi.testclient import TestClient
+
+from app.api import reliability
+from app.api.main import create_app
+from app.config import Settings
+from app.detection.job import Detector
+from app.service_days import service_day_origin
+from tests.test_detection_job import DAY, loaded  # noqa: F401  (fixture)
+
+
+@pytest.fixture(scope="module")
+def judged(loaded):  # noqa: F811
+    with psycopg.connect(loaded) as conn:
+        Detector(conn).run_day(DAY, service_day_origin(DAY) + timedelta(hours=12))
+    return loaded
+
+
+@pytest.fixture
+def client(judged, redis_url, monkeypatch):
+    # A week after the judged day, just before the morning trips.
+    now = datetime.fromisoformat("2026-12-07T07:55:00-05:00")
+    monkeypatch.setattr(reliability, "utcnow", lambda: now)
+    monkeypatch.setattr(reliability, "MIN_TRIPS_FOR_GRADE", 1)
+    monkeypatch.setattr(reliability, "MIN_SAMPLES", 2)
+    app = create_app(Settings(database_url=judged, redis_url=redis_url))
+    with TestClient(app) as c:
+        yield c
+
+
+def test_today(client):
+    body = client.get("/api/today").json()
+    assert body["service_date"] == "2026-11-30"
+    assert body["trips"] == {"completed": 2, "partial": 0, "canceled": 1, "ghost": 1, "no_data": 1}
+    assert body["on_time_pct"] == 50.0  # T5's 4 stops on time, late T1's 4 not
+    assert body["bunching_events"] == 1
+
+
+def test_report_cards(client):
+    [card] = client.get("/api/report-cards").json()["routes"]
+    assert card["short_name"] == "1"
+    assert card["judged"] == 4  # no_data trips don't count
+    assert card["showed_up_pct"] == 50.0
+    assert card["ghost_pct"] == 25.0
+    assert (card["grade"], card["score"]) == ("F", 50.0)
+
+
+def test_route_report(client):
+    body = client.get("/api/routes/R1/report").json()
+    assert body["long_name"] == "ONE"
+    assert body["bunching_per_100_trips"] == 50.0  # 1 event over 2 trips that ran
+    assert body["daily"] == [
+        {"date": "2026-11-30", "judged": 4, "missed_pct": 50.0, "on_time_pct": 50.0}
+    ]
+    assert [h["hour"] for h in body["by_hour"]] == [8, 9]
+    assert client.get("/api/routes/nope/report").status_code == 404
+
+
+def test_route_stops(client):
+    stops = client.get("/api/routes/R1/stops").json()
+    assert [s["stop_id"] for s in stops] == ["S1", "S2", "S3", "S4"]
+    assert stops[0]["directions"] == [0]
+
+
+def test_departures_with_arrival_ranges(client):
+    body = client.get("/api/stops/S2/departures").json()
+    assert body["day_type"] == "weekday"
+    first = body["departures"][0]
+    # The trolley route R2 also stops here; its T4 runs at 08:05 like T1.
+    assert {d["trip_id"] for d in body["departures"][:2]} == {"T1", "T4"}
+
+    t1 = next(d for d in body["departures"] if d["trip_id"] == "T1")
+    assert t1["scheduled_at"] == "2026-12-07T08:05:00-05:00"
+    assert t1["live"]["status"] == "not_tracking"
+    history = t1["history"]
+    # Last Monday's comparable buses at S2 were 17 minutes late and on time.
+    assert history["samples"] == 2
+    early = datetime.fromisoformat(history["early"])
+    late = datetime.fromisoformat(history["late"])
+    assert early < late
+    assert late - early > timedelta(minutes=10)
+    assert first["history"]["trips_judged"] >= 0
+
+    only_r1 = client.get("/api/stops/S2/departures", params={"route_id": "R1"}).json()
+    assert all(d["route"]["route_id"] == "R1" for d in only_r1["departures"])
+    assert client.get("/api/stops/nope/departures").status_code == 404

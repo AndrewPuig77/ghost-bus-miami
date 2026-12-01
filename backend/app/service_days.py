@@ -44,3 +44,29 @@ services AS (
 def services_cte(day: date) -> sql.Composed:
     """`services AS (...)` for use after WITH; takes the %(v)s and %(day)s parameters."""
     return sql.SQL(_SERVICES).format(weekday=sql.Identifier(day.strftime("%A").lower()))
+
+
+# Scheduled buses at a stop between %(lo)s and %(hi)s seconds into the service day.
+_DEPARTURES = """
+WITH {services}
+SELECT st.trip_id, t.route_id, t.direction_id, t.headsign, st.stop_sequence,
+       coalesce(st.departure_secs, st.arrival_secs) AS secs,
+       (SELECT min(coalesce(x.departure_secs, x.arrival_secs)) FROM stop_times x
+        WHERE x.feed_version_id = st.feed_version_id AND x.trip_id = st.trip_id) AS start_secs
+FROM stop_times st
+JOIN trips t ON t.feed_version_id = st.feed_version_id AND t.trip_id = st.trip_id
+JOIN services ON services.service_id = t.service_id
+WHERE st.feed_version_id = %(v)s AND st.stop_id = %(stop)s
+  AND coalesce(st.departure_secs, st.arrival_secs) BETWEEN %(lo)s AND %(hi)s
+  {route_filter}
+ORDER BY secs
+LIMIT %(limit)s
+"""
+
+
+def departures_query(day: date, by_route: bool) -> sql.Composed:
+    """Upcoming trips at %(stop)s; with by_route, only route %(route)s."""
+    return sql.SQL(_DEPARTURES).format(
+        services=services_cte(day),
+        route_filter=sql.SQL("AND t.route_id = %(route)s" if by_route else ""),
+    )

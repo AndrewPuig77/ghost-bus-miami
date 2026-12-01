@@ -221,6 +221,140 @@ body,
   font-variant-numeric: tabular-nums;
 }
 
+.ranking--scroll {
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+/* Letter grades */
+.grade {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  border-radius: 6px;
+  color: #ffffff;
+  font-weight: 800;
+}
+
+.grade--small {
+  width: 22px;
+  height: 22px;
+  font-size: 13px;
+}
+
+.grade--large {
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  font-size: 28px;
+}
+
+.report__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.report__head .today__meta {
+  margin: 0;
+}
+
+/* Small bar chart: on time by hour */
+.bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 64px;
+}
+
+.bars__bar {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  height: 100%;
+}
+
+.bars__bar span {
+  width: 100%;
+  border-radius: 2px 2px 0 0;
+  background: var(--accent);
+}
+
+.bars__bar small {
+  color: var(--muted);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Stop popup: upcoming buses */
+.stop-popup {
+  min-width: 240px;
+  max-width: 300px;
+  font-size: 13px;
+}
+
+.departures {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.departure {
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+}
+
+.departure--canceled .departure__time {
+  text-decoration: line-through;
+}
+
+.departure__line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.departure__time {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.departure__headsign,
+.departure__history {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.departure__history strong {
+  color: var(--text);
+}
+
+.departure__miss {
+  color: var(--bad);
+}
+
+.live {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.live--tracking {
+  color: #15803d;
+}
+
+.live--not_tracking {
+  color: var(--muted);
+}
+
+.live--canceled {
+  color: var(--bad);
+}
+
 /* Status bar, bottom centre */
 .status-bar {
   position: absolute;

@@ -71,6 +71,82 @@ export interface TodaySummary {
   worst_routes?: RouteRanking[];
 }
 
+type RouteInfo = Pick<Route, "route_id" | "short_name" | "long_name" | "color" | "text_color">;
+
+export type Grade = "A" | "B" | "C" | "D" | "F";
+
+export interface ReportCard extends RouteInfo {
+  days: number;
+  judged: number;
+  trips: Record<TripStatus, number>;
+  showed_up_pct: number | null;
+  ghost_pct: number | null;
+  canceled_pct: number | null;
+  on_time_pct: number | null;
+  typical_delay_s: number | null;
+  bunching_per_100_trips: number | null;
+  grade: Grade | null; // null until a route has enough judged trips
+  score: number | null;
+}
+
+export interface ReportCards {
+  days: number;
+  since: string;
+  routes: ReportCard[];
+}
+
+export interface Breakdown {
+  judged: number;
+  missed_pct: number | null;
+  on_time_pct: number | null;
+}
+
+export interface RouteReport extends Partial<ReportCard> {
+  route_id: string;
+  since: string;
+  period_days: number;
+  judged: number;
+  grade: Grade | null;
+  daily: (Breakdown & { date: string })[];
+  by_hour: (Breakdown & { hour: number })[];
+}
+
+export interface Stop {
+  stop_id: string;
+  name: string | null;
+  code: string | null;
+  lat: number;
+  lon: number;
+  directions: number[];
+}
+
+export interface Departure {
+  trip_id: string;
+  route: RouteInfo;
+  direction_id: number | null;
+  headsign: string | null;
+  scheduled_at: string;
+  live: {
+    status: "canceled" | "tracking" | "not_tracking";
+    vehicle_id: string | null;
+    gps_ts: string | null;
+  };
+  history: {
+    samples: number;
+    early: string | null; // 10th percentile arrival
+    typical: string | null;
+    late: string | null; // 90th percentile arrival
+    trips_judged: number;
+    missed_pct: number | null;
+  };
+}
+
+export interface Departures {
+  stop: Pick<Stop, "stop_id" | "name" | "code">;
+  server_time: string;
+  departures: Departure[];
+}
+
 async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(path, { signal });
   if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
@@ -83,6 +159,27 @@ export const fetchShapes = (routeId: string, signal?: AbortSignal) =>
   getJson<ShapeCollection>(`/api/routes/${encodeURIComponent(routeId)}/shapes`, signal);
 
 export const fetchToday = (signal?: AbortSignal) => getJson<TodaySummary>("/api/today", signal);
+export const fetchReportCards = (signal?: AbortSignal) =>
+  getJson<ReportCards>("/api/report-cards", signal);
+export const fetchRouteReport = (routeId: string, signal?: AbortSignal) =>
+  getJson<RouteReport>(`/api/routes/${encodeURIComponent(routeId)}/report`, signal);
+export const fetchStops = (routeId: string, signal?: AbortSignal) =>
+  getJson<Stop[]>(`/api/routes/${encodeURIComponent(routeId)}/stops`, signal);
+export const fetchDepartures = (stopId: string, routeId?: string, signal?: AbortSignal) =>
+  getJson<Departures>(
+    `/api/stops/${encodeURIComponent(stopId)}/departures` +
+      (routeId ? `?route_id=${encodeURIComponent(routeId)}` : ""),
+    signal,
+  );
+
+/** Clock time in Miami, whatever the viewer's time zone: "7:45 PM". */
+export function clockTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "America/New_York",
+  });
+}
 
 export function routeLabel(route: Pick<Route, "route_id" | "short_name">): string {
   return route.short_name ?? route.route_id;

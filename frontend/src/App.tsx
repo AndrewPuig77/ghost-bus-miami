@@ -6,6 +6,7 @@ import { BusLayer } from "./components/BusLayer";
 import { Panel } from "./components/Panel";
 import { RouteShapes } from "./components/RouteShapes";
 import { StatusBar } from "./components/StatusBar";
+import { StopLayer } from "./components/StopLayer";
 import { FRESHNESS_ORDER, freshnessOf, type Freshness } from "./freshness";
 import { useLiveVehicles, useNow } from "./useLiveVehicles";
 
@@ -65,6 +66,12 @@ export default function App() {
         />
         {shapes && selectedRoute && (
           <RouteShapes shapes={shapes} color={`#${selectedRoute.color ?? "334155"}`} />
+        )}
+        {selectedRoute && (
+          <StopLayer
+            routeId={selectedRoute.route_id}
+            color={`#${selectedRoute.color ?? "334155"}`}
+          />
         )}
         <BusLayer vehicles={shown} routes={routesById} serverNow={serverNow} />
       </MapContainer>
