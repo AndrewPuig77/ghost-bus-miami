@@ -176,13 +176,18 @@ def analyze_trip(path: Path, stops: list[StopTime], pings: list[Ping]) -> TripTr
 
 
 def classify(track: TripTrack, canceled: bool, data_gap: bool) -> str:
-    """The trip's outcome. A gap in our own collection never counts against the agency."""
+    """The trip's outcome. A gap in our own collection never counts for or against the agency.
+
+    During a gap nothing is judged, not even announced cancellations (the trip may have
+    been reinstated while we weren't looking). Otherwise every rate would be computed over
+    a biased sample: only the cancellations, with the trips that ran missing.
+    """
     if track.coverage >= COMPLETED_COVERAGE:
         return "completed"
-    if canceled and not track.arrivals:
-        return "canceled"
     if data_gap:
         return "no_data"
+    if canceled and not track.arrivals:
+        return "canceled"
     if track.arrivals:
         return "partial"
     return "ghost"

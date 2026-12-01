@@ -13,6 +13,25 @@ ranges instead of a single minute.
 report cards, arrival ranges, fallback mode and commute alerts. Deployment to Oracle Cloud is
 written (Terraform and GitHub Actions) but not running; there is no public site.
 
+## Demo
+
+Recorded on December 1, 2026, running locally against real Miami-Dade data
+([MP4 version](docs/demo/ghost-bus-miami-demo.mp4)):
+
+![Ghost Bus Miami demo](docs/demo/ghost-bus-miami-demo.gif)
+
+1. The live map, with every bus colored by how fresh its position is.
+2. How the previous day's buses actually did: of 2,566 trips checked, 92% showed up, 6% were
+   ghosts, 3% were canceled, and 41% of stops were reached on time.
+3. A route's report card: Route 601 gets an F, typically 16 minutes late.
+4. A stop's upcoming buses, each with the range it usually arrives in.
+5. Every route's grade, worst first.
+6. Fallback mode. For the recording, the live data outage is simulated in the browser.
+
+| Arrival ranges at a stop | Fallback mode | On a phone |
+|---|---|---|
+| ![Upcoming buses at a stop with arrival ranges](docs/demo/04-arrival-ranges.png) | ![Banner shown when live data is down](docs/demo/06-fallback-mode.png) | ![Route report card on a phone](docs/demo/07-phone.png) |
+
 ## Features
 
 | | Feature |
