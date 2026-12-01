@@ -110,7 +110,7 @@ def test_tracking_that_starts_mid_trip_is_partial():
     [
         (0, False, False, "ghost"),
         (0, True, False, "canceled"),
-        (0, True, True, "canceled"),
+        (0, True, True, "no_data"),  # a cancellation during our gap isn't judged either
         (0, False, True, "no_data"),
         (1, False, True, "no_data"),
         (1, False, False, "partial"),
