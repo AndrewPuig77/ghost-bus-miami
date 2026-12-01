@@ -1,7 +1,8 @@
 import { CircleMarker, Popup } from "react-leaflet";
 
-import { routeLabel, type Route, type Vehicle } from "../api";
+import { type Route, type Vehicle } from "../api";
 import { FRESHNESS, formatAge, freshnessOf } from "../freshness";
+import { RouteBadge } from "./RouteBadge";
 
 interface Props {
   vehicles: Vehicle[];
@@ -37,15 +38,7 @@ export function BusLayer({ vehicles, routes, serverNow }: Props) {
                 <div className="bus-popup__title">
                   {route ? (
                     <>
-                      <span
-                        className="route-badge"
-                        style={{
-                          background: `#${route.color ?? "334155"}`,
-                          color: `#${route.text_color ?? "ffffff"}`,
-                        }}
-                      >
-                        {routeLabel(route)}
-                      </span>
+                      <RouteBadge route={route} />
                       {route.long_name}
                     </>
                   ) : (

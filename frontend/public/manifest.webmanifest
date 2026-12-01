@@ -1,0 +1,10 @@
+{
+  "name": "Ghost Bus Miami",
+  "short_name": "Ghost Bus",
+  "description": "Live Miami-Dade buses, and how much to trust them.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0f766e",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

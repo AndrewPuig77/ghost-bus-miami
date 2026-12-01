@@ -9,8 +9,9 @@ GPS ping is stored, and that history is used to measure reliability: **ghost bus
 that were scheduled but never showed up), lateness, bunching, and arrival estimates with honest
 ranges instead of a single minute.
 
-**Status:** in active development. Live ingestion and the live map work; the reliability
-analysis is being built now. A public site is coming.
+**Status:** complete and runs locally with Docker Compose: live map, ghost bus detection,
+report cards, arrival ranges, fallback mode and commute alerts. Deployment to Oracle Cloud is
+written (Terraform and GitHub Actions) but not running; there is no public site.
 
 ## Features
 
@@ -19,11 +20,12 @@ analysis is being built now. A public site is coming.
 | ✅ | **Live map.** Every bus, updated over a WebSocket as new positions arrive |
 | ✅ | **Freshness.** Each bus is colored by how old its GPS fix is, so a stale position looks stale |
 | ✅ | **Route view.** Pick a route to see only its buses, drawn on the route's actual path |
-| ✅ | **Data delay warning.** The map says so when live data stops arriving |
-| 🚧 | **Ghost bus detection.** Scheduled trips that were never canceled and never appeared |
-| 🚧 | **Lateness and bunching**, measured at every stop from the GPS history |
-| ⏳ | **Route report cards** and **arrival ranges** ("8–14 min", not "10 min") |
-| ⏳ | **Fallback mode** when the live feed is down, and **alerts** for your routes |
+| ✅ | **Ghost bus detection.** Scheduled trips that were never canceled and never appeared |
+| ✅ | **Lateness and bunching**, measured at every stop from the GPS history |
+| ✅ | **Route report cards.** A letter grade per route, with on-time rates by hour |
+| ✅ | **Arrival ranges.** "Usually 7:44–7:53", from how that bus has actually run |
+| ✅ | **Fallback mode.** When live data is down, the site says so and leans on the schedule and history |
+| ✅ | **Commute alerts.** A browser notification if your bus is canceled or no bus is tracking it |
 
 ## How it works
 
@@ -35,6 +37,9 @@ flowchart LR
     W --> R[(Redis<br/>latest positions, pub/sub)]
     R --> A[FastAPI<br/>REST + WebSocket]
     P --> A
+    P <--> J[Jobs<br/>detection every 5 min<br/>alerts every minute]
+    R --> J
+    J -->|Web Push| N[Riders' browsers]
     A --> C[Caddy] --> B[React + Leaflet map]
 ```
 
@@ -50,6 +55,36 @@ flowchart LR
 - **Map** (React, TypeScript, Leaflet): a snapshot on connect, then streamed updates.
   Ages are measured against the server's clock, so a wrong device clock can't make data look
   fresher than it is.
+- **Jobs**: every 5 minutes, judge each trip that ended over an hour ago; every minute, check
+  riders' saved buses and send push notifications.
+
+### How reliability is measured
+
+Each finished trip gets one outcome:
+
+| Outcome | Meaning |
+|---|---|
+| completed | Seen at at least half its stops |
+| partial | Seen at some stops, then lost |
+| canceled | Announced as canceled by the agency, and never seen |
+| **ghost** | Scheduled, never announced as canceled, never seen |
+| no_data | Our own collection had a gap during the trip, so it isn't judged |
+
+- **When a bus reached each stop:** pings and stops are both placed along the route's path as
+  "metres from the start" (linear referencing), and the time the bus passed each stop is
+  interpolated between pings. Pings may only move forward a plausible distance, so loops and
+  GPS noise can't jump a bus around. A stop counts as **on time** from 1 minute early to 5
+  minutes late.
+- **Bunching:** a bus arriving less than a quarter of the scheduled gap behind the one ahead,
+  for 3 or more stops in a row.
+- **Fairness checks**, each found in the real data: routes the live feed never tracks (city
+  trolleys in the county schedule) are left out instead of counted as ghosts; a bus running a
+  trip without announcing it still gets credit; a bus that switches to its next trip just
+  before the last stop is followed for a few more minutes.
+- **Report card grade:** the average of "trips that showed up" and "stops on time" (A ≥ 90,
+  F < 60), shown once a route has 20 judged trips.
+- **Arrival ranges:** the 10th to 90th percentile of past arrivals at that stop, for the same
+  route and direction, on the same kind of day, within an hour of the same time.
 
 ### Engineering notes
 
@@ -60,6 +95,11 @@ flowchart LR
 - **Data quality:** pings with impossible timestamps or `(0, 0)` positions are dropped, a
   repeated GPS timestamp is stored once, and canceled trips keep when they were first seen
   canceled.
+- **Never blaming the agency for our outages:** if the worker missed more than 5 minutes of
+  polls during a trip, the trip is `no_data`, not `ghost`.
+- **Push alerts without accounts:** a browser is identified by its push endpoint, which only
+  travels in request bodies. Endpoints are limited to the real push services, so the server
+  can't be pointed at internal addresses.
 - **Infrastructure as code:** Terraform creates the cloud network and server; GitHub Actions
   runs lint, tests against a real PostGIS database, image builds and Terraform validation on
   every pull request, then deploys `main` after CI passes.
@@ -88,6 +128,19 @@ docker compose run --rm api python -m app.gtfs.loader   # load the schedule (saf
 - API: http://localhost:8000/health
 
 Database migrations run automatically on startup. The worker reloads the schedule daily.
+
+Commute alerts need a VAPID key pair (alerts stay off without one):
+
+```sh
+docker compose run --rm api python -m app.alerts.keys >> .env
+docker compose up -d
+```
+
+To judge a past day again after changing the detection logic:
+
+```sh
+docker compose run --rm api python -m app.detection.main --date 2026-11-30 --recompute
+```
 
 ### Tests
 
@@ -130,6 +183,16 @@ npm run dev    # http://localhost:5173
 | `GET /api/status` | Last attempt, success and error for each live feed |
 | `GET /api/routes` | Routes from the active schedule, in number order |
 | `GET /api/routes/{id}/shapes` | GeoJSON of every path the route's trips follow |
+| `GET /api/routes/{id}/stops` | The route's stops, with the directions that serve each |
+| `GET /api/today` | The latest day's outcomes, on-time rate, bunching and worst routes |
+| `GET /api/report-cards` | Every route's grade over the last 30 days, worst first |
+| `GET /api/routes/{id}/report` | One route's report card, by day and by hour |
+| `GET /api/stops/{id}/departures` | Upcoming buses at a stop, with arrival ranges and live status |
+| `GET /api/alerts/key` | The push public key (404 while alerts are off) |
+| `POST /api/alerts` | Save a commute alert for this browser |
+| `POST /api/alerts/list`, `POST /api/alerts/{id}/delete` | Manage this browser's alerts |
+
+`/api/status` also reports the overall `mode`: `live`, `delayed`, or `down` (fallback mode).
 
 ## Repository layout
 
@@ -139,7 +202,10 @@ backend/
     api/         FastAPI routes and WebSocket
     worker/      live feed polling, parsing and storage
     gtfs/        static schedule loader
-    detection/   ghost, lateness and bunching jobs (in progress)
+    detection/   trip outcomes, stop arrivals and bunching
+    alerts/      commute alert checks and Web Push
+    jobs.py      the jobs service loop
+    service_days.py  which schedule and services run on a given day
     config.py    settings from environment variables
   migrations/    database migrations (Alembic)
   tests/

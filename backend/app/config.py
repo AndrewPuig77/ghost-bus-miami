@@ -26,6 +26,13 @@ class Settings(BaseSettings):
     # API: vehicles not heard from in this long are left off the map.
     vehicle_max_age_s: int = 1800
 
+    # Commute alerts (browser push). Generate a key pair with `python -m app.alerts.keys`;
+    # alerts are switched off while these are empty. The subject tells push services who
+    # runs this sender: a mailto: address or a URL.
+    vapid_public_key: str = ""
+    vapid_private_key: str = ""
+    vapid_subject: str = "https://github.com/AndrewPuig77/ghost-bus-miami"
+
     @property
     def psycopg_dsn(self) -> str:
         """DATABASE_URL without the SQLAlchemy driver suffix, for direct psycopg use."""

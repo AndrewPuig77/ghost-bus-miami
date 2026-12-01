@@ -3,20 +3,27 @@ import { MapContainer, TileLayer } from "react-leaflet";
 
 import { fetchRoutes, fetchShapes, type Route, type ShapeCollection } from "./api";
 import { BusLayer } from "./components/BusLayer";
+import { FallbackBanner } from "./components/FallbackBanner";
 import { Panel } from "./components/Panel";
 import { RouteShapes } from "./components/RouteShapes";
 import { StatusBar } from "./components/StatusBar";
+import { StopLayer } from "./components/StopLayer";
 import { FRESHNESS_ORDER, freshnessOf, type Freshness } from "./freshness";
 import { useLiveVehicles, useNow } from "./useLiveVehicles";
+import { useServiceStatus } from "./useServiceStatus";
 
 const MIAMI: [number, number] = [25.77, -80.25];
 
 export default function App() {
   const { vehicles, connection, clockOffsetMs } = useLiveVehicles();
   const serverNow = useNow(5000) + clockOffsetMs;
+  const service = useServiceStatus();
 
   const [routes, setRoutes] = useState<Route[]>([]);
-  const [selectedRouteId, setSelectedRouteId] = useState("");
+  // A notification opens /?route=<id>, so start on that route.
+  const [selectedRouteId, setSelectedRouteId] = useState(
+    () => new URLSearchParams(window.location.search).get("route") ?? "",
+  );
   const [showOutOfService, setShowOutOfService] = useState(false);
   const [shapes, setShapes] = useState<ShapeCollection | null>(null);
 
@@ -66,6 +73,12 @@ export default function App() {
         {shapes && selectedRoute && (
           <RouteShapes shapes={shapes} color={`#${selectedRoute.color ?? "334155"}`} />
         )}
+        {selectedRoute && (
+          <StopLayer
+            routeId={selectedRoute.route_id}
+            color={`#${selectedRoute.color ?? "334155"}`}
+          />
+        )}
         <BusLayer vehicles={shown} routes={routesById} serverNow={serverNow} />
       </MapContainer>
 
@@ -77,7 +90,17 @@ export default function App() {
         onShowOutOfService={setShowOutOfService}
         counts={counts}
       />
-      <StatusBar connection={connection} serverNow={serverNow} shown={shown.length} />
+      <FallbackBanner
+        mode={service.mode}
+        unreachable={service.unreachable}
+        routeSelected={!!selectedRoute}
+      />
+      <StatusBar
+        service={service}
+        connection={connection}
+        serverNow={serverNow}
+        shown={shown.length}
+      />
     </div>
   );
 }

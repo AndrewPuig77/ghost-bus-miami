@@ -1,5 +1,9 @@
 import { routeLabel, type Route } from "../api";
 import { FRESHNESS, FRESHNESS_ORDER, type Freshness } from "../freshness";
+import { MyAlerts } from "./MyAlerts";
+import { ReportCardList } from "./ReportCardList";
+import { RouteReportCard } from "./RouteReportCard";
+import { TodayCard } from "./TodayCard";
 
 interface Props {
   routes: Route[];
@@ -52,6 +56,25 @@ export function Panel(props: Props) {
           ))}
         </ul>
       </div>
+
+      {selectedRouteId && (
+        <details className="section" open>
+          <summary className="field__label">Route report card · click a stop for arrivals</summary>
+          <RouteReportCard routeId={selectedRouteId} />
+        </details>
+      )}
+
+      <details className="section" open={!selectedRouteId}>
+        <summary className="field__label">How buses actually did</summary>
+        <TodayCard onSelectRoute={onSelectRoute} />
+      </details>
+
+      <details className="section">
+        <summary className="field__label">All route report cards</summary>
+        <ReportCardList onSelectRoute={onSelectRoute} />
+      </details>
+
+      <MyAlerts />
     </aside>
   );
 }
