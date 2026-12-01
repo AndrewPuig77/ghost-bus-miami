@@ -34,8 +34,12 @@ export interface FeedStatus {
   last_error: string | null;
 }
 
+/** live: fresh data. delayed: a few polls missed. down: fallback mode (schedule and history). */
+export type LiveMode = "live" | "delayed" | "down";
+
 export interface StatusResponse {
   server_time: string;
+  mode: LiveMode;
   feeds: Record<string, FeedStatus>;
 }
 
@@ -127,7 +131,7 @@ export interface Departure {
   headsign: string | null;
   scheduled_at: string;
   live: {
-    status: "canceled" | "tracking" | "not_tracking";
+    status: "canceled" | "tracking" | "not_tracking" | "unknown"; // unknown: live data down
     vehicle_id: string | null;
     gps_ts: string | null;
   };
@@ -144,6 +148,7 @@ export interface Departure {
 export interface Departures {
   stop: Pick<Stop, "stop_id" | "name" | "code">;
   server_time: string;
+  mode?: LiveMode;
   departures: Departure[];
 }
 

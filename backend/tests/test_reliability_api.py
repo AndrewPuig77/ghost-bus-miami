@@ -1,9 +1,11 @@
 """Reliability endpoints over the detection test's tiny schedule (see test_detection_job)."""
 
-from datetime import datetime, timedelta
+import json
+from datetime import UTC, datetime, timedelta
 
 import psycopg
 import pytest
+import redis
 from fastapi.testclient import TestClient
 
 from app.api import reliability
@@ -11,6 +13,7 @@ from app.api.main import create_app
 from app.config import Settings
 from app.detection.job import Detector
 from app.service_days import service_day_origin
+from app.worker.live_cache import LATEST_KEY
 from tests.test_detection_job import DAY, loaded  # noqa: F401  (fixture)
 
 
@@ -76,7 +79,9 @@ def test_departures_with_arrival_ranges(client):
 
     t1 = next(d for d in body["departures"] if d["trip_id"] == "T1")
     assert t1["scheduled_at"] == "2026-12-07T08:05:00-05:00"
-    assert t1["live"]["status"] == "not_tracking"
+    # No worker has reported (empty Redis): fallback mode, live status unknown.
+    assert body["mode"] == "down"
+    assert t1["live"]["status"] == "unknown"
     history = t1["history"]
     # Last Monday's comparable buses at S2 were 17 minutes late and on time.
     assert history["samples"] == 2
@@ -89,3 +94,18 @@ def test_departures_with_arrival_ranges(client):
     only_r1 = client.get("/api/stops/S2/departures", params={"route_id": "R1"}).json()
     assert all(d["route"]["route_id"] == "R1" for d in only_r1["departures"])
     assert client.get("/api/stops/nope/departures").status_code == 404
+
+
+def test_departures_with_live_data(client, redis_url):
+    r = redis.Redis.from_url(redis_url, decode_responses=True)
+    real_now = datetime.now(UTC)
+    r.hset("feed:gtfs-rt-vehicle-positions:status", mapping={"last_ok": real_now.isoformat()})
+    bus = {"vehicle_id": "300", "gps_ts": real_now.isoformat(), "trip_id": "T1", "lat": 0}
+    r.hset(LATEST_KEY, "300", json.dumps(bus))
+    r.close()
+
+    body = client.get("/api/stops/S2/departures", params={"route_id": "R1"}).json()
+    assert body["mode"] == "live"
+    by_trip = {d["trip_id"]: d["live"] for d in body["departures"]}
+    assert by_trip["T1"] == {"status": "tracking", "vehicle_id": "300", "gps_ts": bus["gps_ts"]}
+    assert by_trip["T5"]["status"] == "not_tracking"

@@ -88,6 +88,7 @@ const LIVE_LABEL = {
   canceled: "Canceled",
   tracking: "Tracking live",
   not_tracking: "Not tracking yet",
+  unknown: "Live data unavailable",
 } as const;
 
 function DepartureRow({ departure: d }: { departure: Departure }) {

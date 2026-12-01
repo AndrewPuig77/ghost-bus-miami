@@ -14,6 +14,7 @@ from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Request, WebSocket, WebSocketDisconnect
 from redis.asyncio import Redis
+from redis.exceptions import RedisError
 
 from app.worker.live_cache import LATEST_KEY, UPDATES_CHANNEL
 
@@ -21,6 +22,11 @@ log = logging.getLogger("api.live")
 router = APIRouter()
 
 CLIENT_QUEUE_SIZE = 16
+
+POSITIONS_FEED = "gtfs-rt-vehicle-positions"
+# The worker polls every 15s. A few missed polls is "delayed"; 10 minutes is "down".
+DELAYED_AFTER_S = 90
+DOWN_AFTER_S = 600
 
 
 def utcnow() -> datetime:
@@ -104,10 +110,7 @@ async def vehicles(request: Request) -> dict:
     return await snapshot(request)
 
 
-@router.get("/api/status")
-async def status(request: Request) -> dict:
-    """Health of each Swiftly feed as last recorded by the worker."""
-    redis: Redis = request.app.state.redis
+async def feed_statuses(redis: Redis) -> dict[str, dict]:
     feeds = {}
     async for key in redis.scan_iter(match="feed:*:status"):
         name = key.removeprefix("feed:").removesuffix(":status")
@@ -117,7 +120,45 @@ async def status(request: Request) -> dict:
             "last_ok": status.get("last_ok") or None,
             "last_error": status.get("last_error") or None,
         }
-    return {"server_time": utcnow().isoformat(), "feeds": dict(sorted(feeds.items()))}
+    return dict(sorted(feeds.items()))
+
+
+def live_mode(feeds: dict[str, dict] | None) -> str:
+    """live, delayed or down, from the age of the last good vehicle poll.
+
+    The site switches to fallback mode (schedule and history only) when this is "down".
+    """
+    last_ok = (feeds or {}).get(POSITIONS_FEED, {}).get("last_ok")
+    try:
+        age = (utcnow() - datetime.fromisoformat(last_ok)).total_seconds()
+    except (TypeError, ValueError):
+        return "down"
+    if age <= DELAYED_AFTER_S:
+        return "live"
+    return "delayed" if age <= DOWN_AFTER_S else "down"
+
+
+async def current_mode(redis: Redis) -> str:
+    try:
+        return live_mode(await feed_statuses(redis))
+    except RedisError:
+        log.warning("live cache unreachable")
+        return "down"
+
+
+@router.get("/api/status")
+async def status(request: Request) -> dict:
+    """Health of each Swiftly feed as last recorded by the worker, and the overall mode."""
+    try:
+        feeds = await feed_statuses(request.app.state.redis)
+    except RedisError:
+        log.warning("live cache unreachable")
+        feeds = None
+    return {
+        "server_time": utcnow().isoformat(),
+        "mode": live_mode(feeds),
+        "feeds": feeds or {},
+    }
 
 
 @router.websocket("/ws/vehicles")

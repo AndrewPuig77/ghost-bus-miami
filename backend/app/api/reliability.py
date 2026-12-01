@@ -9,8 +9,9 @@
 from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, HTTPException, Query, Request
+from redis.exceptions import RedisError
 
-from app.api.live import current_vehicles, utcnow
+from app.api.live import current_mode, current_vehicles, utcnow
 from app.api.schedule import ACTIVE_VERSION, fetch_all
 from app.service_days import TZ, VERSION_FOR_DAY, departures_query, service_day_origin
 
@@ -372,12 +373,19 @@ async def departures(request: Request, stop_id: str, route_id: str | None = None
             (list({d["service_date"] for d in upcoming}), [d["trip_id"] for d in upcoming]),
         )
     }
-    max_age = timedelta(seconds=request.app.state.settings.vehicle_max_age_s)
-    live = {
-        v["trip_id"]: v
-        for v in await current_vehicles(request.app.state.redis, max_age)
-        if v.get("trip_id")
-    }
+    # Fallback mode: with live data down, schedule and history still answer the question,
+    # but "not tracking" would wrongly suggest the bus isn't coming.
+    redis = request.app.state.redis
+    mode = await current_mode(redis)
+    live: dict[str, dict] = {}
+    if mode != "down":
+        max_age = timedelta(seconds=request.app.state.settings.vehicle_max_age_s)
+        try:
+            live = {
+                v["trip_id"]: v for v in await current_vehicles(redis, max_age) if v.get("trip_id")
+            }
+        except RedisError:
+            mode = "down"
     names = await route_names(pool, list({d["route_id"] for d in upcoming}))
 
     out = []
@@ -391,6 +399,8 @@ async def departures(request: Request, stop_id: str, route_id: str | None = None
             live_status = "canceled"
         elif vehicle:
             live_status = "tracking"
+        elif mode == "down":
+            live_status = "unknown"
         else:
             live_status = "not_tracking"
         out.append(
@@ -421,5 +431,6 @@ async def departures(request: Request, stop_id: str, route_id: str | None = None
         "stop": stop[0],
         "server_time": now.isoformat(),
         "day_type": today_type,
+        "mode": mode,
         "departures": out,
     }

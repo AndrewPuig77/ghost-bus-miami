@@ -355,6 +355,27 @@ body,
   color: var(--bad);
 }
 
+.live--unknown {
+  color: var(--warn-text);
+}
+
+/* Fallback mode banner, top centre (right of the panel on wide screens) */
+.fallback {
+  position: absolute;
+  top: 12px;
+  left: calc(50% + 80px);
+  z-index: 1000;
+  width: min(440px, calc(100% - 360px));
+  padding: 10px 14px;
+  transform: translateX(-50%);
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  border: 1px solid #fed7aa;
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+  font-size: 13px;
+}
+
 /* Status bar, bottom centre */
 .status-bar {
   position: absolute;
@@ -482,5 +503,14 @@ body,
   .status-bar {
     bottom: 16px;
     font-size: 13px;
+  }
+
+  .fallback {
+    top: auto;
+    bottom: 64px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+    transform: none;
   }
 }

@@ -102,10 +102,31 @@ def test_vehicles_leave_out_stale(client, r) -> None:
 
 def test_status_lists_feeds(client, r) -> None:
     r.hset("feed:gtfs-rt-vehicle-positions:status", mapping={"last_ok": "x", "last_error": ""})
-    feeds = client.get("/api/status").json()["feeds"]
-    assert feeds == {
+    body = client.get("/api/status").json()
+    assert body["feeds"] == {
         "gtfs-rt-vehicle-positions": {"last_attempt": None, "last_ok": "x", "last_error": None}
     }
+    assert body["mode"] == "down"  # unreadable time: assume the worst
+
+
+@pytest.mark.parametrize(
+    ("age", "mode"),
+    [(timedelta(seconds=20), "live"), (timedelta(minutes=5), "delayed"), (None, "down")],
+)
+def test_status_mode(client, r, age, mode) -> None:
+    if age is not None:
+        last_ok = (datetime.now(UTC) - age).isoformat()
+        r.hset("feed:gtfs-rt-vehicle-positions:status", mapping={"last_ok": last_ok})
+    assert client.get("/api/status").json()["mode"] == mode
+
+
+def test_status_survives_redis_outage(schedule_db) -> None:
+    # Nothing listens on this port: the API still answers, in fallback mode.
+    app = create_app(Settings(database_url=schedule_db, redis_url="redis://localhost:1/0"))
+    with TestClient(app) as c:
+        body = c.get("/api/status").json()
+    assert body["mode"] == "down"
+    assert body["feeds"] == {}
 
 
 def test_websocket_sends_snapshot_then_updates(client, r) -> None:
