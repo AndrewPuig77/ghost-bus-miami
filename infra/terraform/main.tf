@@ -155,3 +155,21 @@ resource "oci_budget_alert_rule" "any_spend" {
   recipients     = var.budget_alert_email
   message        = "Ghost Bus Miami: Oracle Cloud is billing for something. Check the console."
 }
+
+# ---------------------------------------------------------------- Terraform state
+
+# Terraform's state lives in this bucket (see the backend in versions.tf), so the provision
+# workflow on GitHub Actions and a local ./tf.sh see the same thing. Versioning keeps earlier
+# copies of the state. Oracle won't delete a bucket that still has objects in it, so
+# `destroy` leaves this one behind.
+data "oci_objectstorage_namespace" "this" {
+  compartment_id = var.tenancy_ocid
+}
+
+resource "oci_objectstorage_bucket" "tfstate" {
+  compartment_id = local.compartment_id
+  namespace      = data.oci_objectstorage_namespace.this.namespace
+  name           = "${local.name}-tfstate"
+  access_type    = "NoPublicAccess"
+  versioning     = "Enabled"
+}

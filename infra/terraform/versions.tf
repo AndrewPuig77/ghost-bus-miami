@@ -1,5 +1,12 @@
 terraform {
-  required_version = ">= 1.6"
+  required_version = ">= 1.17"
+
+  # State in Oracle Object Storage. The namespace and credentials come from backend.hcl
+  # (gitignored; see backend.hcl.example) or, in GitHub Actions, from secrets.
+  backend "oci" {
+    bucket = "ghostbus-tfstate"
+    key    = "terraform.tfstate"
+  }
 
   required_providers {
     oci = {

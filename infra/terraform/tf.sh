@@ -2,7 +2,7 @@
 # Runs Terraform in Docker, so the only local requirement is Docker. (On this Windows
 # machine, Application Control blocks the native OCI provider plugin.)
 #
-#   ./tf.sh init
+#   ./tf.sh init          # adds -backend-config=backend.hcl when that file exists
 #   ./tf.sh plan
 #   ./tf.sh apply -var availability_domain=1
 #
@@ -20,6 +20,9 @@ winpath() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else printf 
 # saved plan file takes no -var flags.
 vars=()
 case "${1:-}" in
+  init)
+    [[ -f backend.hcl ]] && vars=(-backend-config=backend.hcl)
+    ;;
   plan | apply | destroy | refresh | import | console)
     last="${*: -1}"
     if [[ "$1" != apply || ! -f "$last" ]]; then

@@ -29,6 +29,7 @@ Thumbs.db
 *.tfstate.*
 *.tfvars
 !*.tfvars.example
+infra/terraform/backend.hcl
 tfplan
 crash.log
 
