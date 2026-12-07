@@ -1,0 +1,113 @@
+name: Provision server
+
+# Oracle's free ARM servers are often "Out of host capacity". This retries creating the
+# server every 10 minutes on GitHub's runners, so no computer needs to stay on. Each run
+# tries one availability domain, in turn. When the server exists, the workflow turns
+# itself off.
+#
+# Terraform's state is in Oracle Object Storage (infra/terraform/versions.tf), shared with
+# a local ./tf.sh.
+#
+# Setup (GitHub repo -> Settings -> Secrets and variables -> Actions):
+#   variable  PROVISION_ENABLED     true
+#   variable  OCI_SSH_PUBLIC_KEY    contents of ~/.ssh/ghostbus.pub
+#   secret    OCI_TENANCY_OCID      \
+#   secret    OCI_USER_OCID          |
+#   secret    OCI_FINGERPRINT        |  the same values as terraform.tfvars
+#   secret    OCI_REGION             |
+#   secret    OCI_BUDGET_EMAIL      /   (leave unset to skip the budget alert)
+#   secret    OCI_NAMESPACE         Object Storage namespace (as in backend.hcl)
+#   secret    OCI_PRIVATE_KEY       contents of ~/.oci/oci_api_key.pem
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write # to turn this workflow off once the server exists
+
+concurrency:
+  group: provision
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    if: vars.PROVISION_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: infra/terraform
+    env:
+      TF_IN_AUTOMATION: "1"
+      TF_INPUT: "0"
+      TF_VAR_tenancy_ocid: ${{ secrets.OCI_TENANCY_OCID }}
+      TF_VAR_user_ocid: ${{ secrets.OCI_USER_OCID }}
+      TF_VAR_fingerprint: ${{ secrets.OCI_FINGERPRINT }}
+      TF_VAR_region: ${{ secrets.OCI_REGION }}
+      TF_VAR_budget_alert_email: ${{ secrets.OCI_BUDGET_EMAIL }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.2
+          terraform_wrapper: false
+
+      - name: Write keys
+        env:
+          OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
+          OCI_SSH_PUBLIC_KEY: ${{ vars.OCI_SSH_PUBLIC_KEY }}
+        run: |
+          keys="$RUNNER_TEMP/keys"
+          install -d -m 700 "$keys"
+          printf '%s\n' "$OCI_PRIVATE_KEY" > "$keys/oci_api_key.pem"
+          printf '%s\n' "$OCI_SSH_PUBLIC_KEY" > "$keys/ssh.pub"
+          chmod 600 "$keys/oci_api_key.pem"
+          echo "TF_VAR_private_key_path=$keys/oci_api_key.pem" >> "$GITHUB_ENV"
+          echo "TF_VAR_ssh_public_key_path=$keys/ssh.pub" >> "$GITHUB_ENV"
+
+      - name: Terraform init
+        env:
+          OCI_NAMESPACE: ${{ secrets.OCI_NAMESPACE }}
+        run: |
+          terraform init -no-color \
+            -backend-config="namespace=$OCI_NAMESPACE" \
+            -backend-config="region=$TF_VAR_region" \
+            -backend-config="tenancy_ocid=$TF_VAR_tenancy_ocid" \
+            -backend-config="user_ocid=$TF_VAR_user_ocid" \
+            -backend-config="fingerprint=$TF_VAR_fingerprint" \
+            -backend-config="private_key_path=$TF_VAR_private_key_path" > init.log 2>&1 \
+            || { grep -E 'Error' init.log; exit 1; }
+
+      - name: Create the server
+        run: |
+          # The repo is public, so only short status lines are printed, never the full plan.
+          if terraform state list | grep -qx 'oci_core_instance.app'; then
+            echo "The server already exists."
+            gh workflow disable provision.yml --repo "$GITHUB_REPOSITORY"
+            exit 0
+          fi
+
+          ad=$(( GITHUB_RUN_NUMBER % 3 ))
+          echo "Trying availability domain $ad"
+          if terraform apply -auto-approve -no-color -var availability_domain="$ad" > apply.log 2>&1; then
+            echo "::notice::Server created in availability domain $ad. Get its address locally with ./tf.sh output public_ip"
+            gh workflow disable provision.yml --repo "$GITHUB_REPOSITORY"
+            exit 0
+          fi
+
+          if grep -qE 'Out of host capacity|TooManyRequests' apply.log; then
+            echo "No free capacity in availability domain $ad; the next run tries again."
+            exit 0
+          fi
+          echo "::error::Terraform failed with something other than a capacity error:"
+          grep -E '^Error:|Error: ' apply.log | head -5
+          exit 1
+
+      - name: Clean up
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys" init.log apply.log

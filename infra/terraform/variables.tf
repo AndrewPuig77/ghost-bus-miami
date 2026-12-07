@@ -39,8 +39,9 @@ variable "ssh_allowed_cidr" {
   default     = "0.0.0.0/0"
 }
 
-# Ampere A1 (ARM). Oracle reportedly cut the Always Free allowance to 2 OCPUs / 12 GB in 2026;
-# check Governance -> Limits in your console before raising these.
+# Ampere A1 (ARM). 1 OCPU / 6 GB is enough for this stack and is easier to get when free
+# capacity is short. Oracle reportedly cut the Always Free allowance to 2 OCPUs / 12 GB in
+# 2026; check Governance -> Limits in your console before raising these.
 variable "availability_domain" {
   description = "Index of the availability domain (0, 1 or 2). Try another if apply fails with \"Out of host capacity\"."
   type        = number
@@ -49,12 +50,12 @@ variable "availability_domain" {
 
 variable "ocpus" {
   type    = number
-  default = 2
+  default = 1
 }
 
 variable "memory_gbs" {
   type    = number
-  default = 12
+  default = 6
 }
 
 variable "boot_volume_gbs" {

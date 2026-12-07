@@ -1,0 +1,12 @@
+# Where Terraform's state lives: Oracle Object Storage. Copy to backend.hcl (gitignored) and
+# fill in; ./tf.sh init picks it up. Use the same values as terraform.tfvars.
+#
+# namespace: Console -> Profile -> Tenancy -> Object storage namespace.
+# private_key_path is the path inside the tf.sh container; leave it as is.
+
+namespace        = ""
+region           = ""
+tenancy_ocid     = ""
+user_ocid        = ""
+fingerprint      = ""
+private_key_path = "/keys/oci_api_key.pem"
