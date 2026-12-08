@@ -55,9 +55,10 @@ GitHub push ─► CI (lint, tests on PostGIS, image build, terraform validate)
    ```
    If apply fails with **"Out of host capacity"**, Oracle has no free ARM servers in that
    availability domain right now. Capacity comes and goes, so let GitHub retry for you: the
-   **Provision server** workflow (`.github/workflows/provision.yml`) tries every 10 minutes,
-   one availability domain at a time, and turns itself off once the server exists. Its
-   header lists the secrets to add, then set the variable `PROVISION_ENABLED` to `true`.
+   **Provision server** workflow (`.github/workflows/provision.yml`) tries every 5 minutes,
+   cycling through the availability domains. When the server exists, it opens an issue
+   (so GitHub notifies you) and turns itself off. Its header lists the secrets to add, then
+   set the variable `PROVISION_ENABLED` to `true`.
 6. **Turn on deploys.** In GitHub → Settings → Secrets and variables → Actions, add:
 
    | Kind | Name | Value |
