@@ -20,6 +20,11 @@ def one(dsn: str, query: str):
         return conn.execute(query).fetchone()
 
 
+def all_rows(dsn: str, query: str):
+    with psycopg.connect(dsn) as conn:
+        return conn.execute(query).fetchall()
+
+
 @pytest.fixture
 async def store(dsn):
     async with AsyncConnectionPool(dsn, min_size=1, max_size=2, open=False) as pool:
@@ -82,3 +87,27 @@ async def test_raw_payloads_runs_and_pruning(store, dsn):
     assert one(dsn, "SELECT count(*) FROM trip_update_raw")[0] == 1
     assert gzip.decompress(payload) == b"new feed"
     assert one(dsn, "SELECT count(*), bool_and(NOT ok) FROM ingest_runs") == (1, True)
+
+
+async def test_old_ping_days_are_dropped(store, dsn):
+    today = date(2026, 12, 31)
+    for age in (0, 45, 46, 60):  # days before today
+        ts = datetime.combine(today - timedelta(days=age), datetime.min.time(), UTC)
+        await store.insert_pings([VehiclePing(f"V{age}", ts, 25.7, -80.3)], ts, None)
+
+    await store.prune(raw_retention_days=3, ping_retention_days=45, today=today)
+
+    left = {r[0] for r in all_rows(dsn, "SELECT vehicle_id FROM vehicle_positions")}
+    assert left == {"V0", "V45"}  # day 45 is the oldest kept
+    assert one(dsn, "SELECT to_regclass('vehicle_positions_20261115')")[0] is None
+
+    # Pings can arrive for a dropped day again (a late fix); its partition comes back.
+    ts = datetime(2026, 11, 15, 12, tzinfo=UTC)
+    assert await store.insert_pings([VehiclePing("late", ts, 25.7, -80.3)], ts, None) == 1
+
+
+async def test_ping_retention_zero_keeps_everything(store, dsn):
+    ts = datetime(2020, 1, 1, tzinfo=UTC)
+    await store.insert_pings([VehiclePing("ancient", ts, 25.7, -80.3)], ts, None)
+    await store.prune(raw_retention_days=3, ping_retention_days=0)
+    assert one(dsn, "SELECT count(*) FROM vehicle_positions WHERE vehicle_id = 'ancient'")[0] == 1
