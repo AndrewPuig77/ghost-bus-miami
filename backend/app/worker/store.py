@@ -1,14 +1,27 @@
 """Postgres writes for the ingestion worker."""
 
 import gzip
+import logging
+import re
 import time
 from collections.abc import Iterable
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from psycopg import sql
 from psycopg_pool import AsyncConnectionPool
 
 from app.worker.parse import TripStatusUpdate, VehiclePing
+
+log = logging.getLogger("worker")
+
+PING_PARTITION = re.compile(r"vehicle_positions_(\d{8})")
+
+PING_PARTITIONS = """
+SELECT c.relname FROM pg_inherits i
+JOIN pg_class c ON c.oid = i.inhrelid
+JOIN pg_class p ON p.oid = i.inhparent
+WHERE p.relname = 'vehicle_positions'
+"""
 
 INSERT_PING = """
 INSERT INTO vehicle_positions (
@@ -165,8 +178,38 @@ class Store:
                 (feed, started_at, duration_ms, http_status, ok, entity_count, error),
             )
 
-    async def prune(self, raw_retention_days: int, runs_retention_days: int = 30) -> None:
-        """Delete raw trip-update payloads and ingest logs past their retention."""
+    async def drop_old_pings(self, retention_days: int, today: date) -> list[str]:
+        """Drop daily ping partitions entirely older than `retention_days` before `today`.
+
+        Dropping a whole day is instant and frees the disk at once, unlike DELETE.
+        """
+        if retention_days <= 0:
+            return []
+        cutoff = today - timedelta(days=retention_days)
+        dropped = []
+        async with self.pool.connection() as conn:
+            for (name,) in await (await conn.execute(PING_PARTITIONS)).fetchall():
+                match = PING_PARTITION.fullmatch(name)
+                if not match:
+                    continue
+                day = datetime.strptime(match.group(1), "%Y%m%d").date()
+                if day < cutoff:
+                    await conn.execute(sql.SQL("DROP TABLE {}").format(sql.Identifier(name)))
+                    self._partitions.discard(day)
+                    dropped.append(name)
+        if dropped:
+            log.info("dropped %d day(s) of pings older than %d days", len(dropped), retention_days)
+        return sorted(dropped)
+
+    async def prune(
+        self,
+        raw_retention_days: int,
+        runs_retention_days: int = 30,
+        ping_retention_days: int = 0,
+        today: date | None = None,
+    ) -> None:
+        """Delete raw trip-update payloads, ingest logs and pings past their retention."""
+        await self.drop_old_pings(ping_retention_days, today or datetime.now(UTC).date())
         async with self.pool.connection() as conn:
             await conn.execute(
                 "DELETE FROM trip_update_raw WHERE fetched_at < now() - make_interval(days => %s)",

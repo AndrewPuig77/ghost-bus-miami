@@ -75,7 +75,10 @@ class Ingestor:
         await self.store.upsert_trip_statuses(updates, fetched_at, feed_version)
         await self.store.insert_raw_trip_updates(fetched_at, len(feed.entity), content)
         if time.monotonic() - self._last_prune > PRUNE_EVERY_S:
-            await self.store.prune(self.settings.raw_retention_days)
+            await self.store.prune(
+                self.settings.raw_retention_days,
+                ping_retention_days=self.settings.ping_retention_days,
+            )
             self._last_prune = time.monotonic()
         canceled = sum(u.status == "canceled" for u in updates)
         return len(feed.entity), f"{len(updates)} trips, {canceled} canceled"
