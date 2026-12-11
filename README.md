@@ -14,8 +14,7 @@ ranges instead of a single minute.
 **Status:** complete: live map, ghost bus detection, report cards, arrival ranges, fallback
 mode and commute alerts. The site is self-hosted on a home server (an Ubuntu laptop running
 the Docker Compose stack, published over HTTPS with Tailscale Funnel), collecting 24/7.
-Deployment to Oracle Cloud is also written (Terraform and GitHub Actions), for if a free
-server becomes available.
+See [docs/self-hosting.md](docs/self-hosting.md).
 
 ## Demo
 
@@ -129,18 +128,17 @@ Each finished trip gets one outcome:
 - **Self-hosted:** the same Compose stack runs on a home laptop. Tailscale Funnel gives it a
   public HTTPS address without opening router ports or exposing the home IP; Postgres, Redis
   and the API listen only on localhost, and every service restarts on its own after a reboot.
-- **Infrastructure as code:** Terraform creates the cloud network and server; GitHub Actions
-  runs lint, tests against a real PostGIS database, image builds and Terraform validation on
-  every pull request, then deploys `main` after CI passes.
-- **ARM-ready:** the Postgres + PostGIS image is built from `db/Dockerfile` because the common
-  PostGIS image is x86-only.
+- **CI:** GitHub Actions runs lint, tests against a real PostGIS database, a frontend
+  type-check and image builds on every pull request; `main` only accepts changes that pass.
+- **Runs on x86 and ARM:** the Postgres + PostGIS image is built from `db/Dockerfile` because
+  the common PostGIS image is x86-only.
 
 ## Tech stack
 
 - **Backend:** Python 3.13, FastAPI, asyncio, psycopg 3, Alembic
 - **Data:** PostgreSQL 17 + PostGIS, Redis
 - **Frontend:** React, TypeScript, Vite, Leaflet
-- **Infrastructure:** Docker Compose, Caddy, Terraform (Oracle Cloud), GitHub Actions
+- **Infrastructure:** Docker Compose, Caddy, Tailscale Funnel, GitHub Actions
 
 ## Run it locally
 
@@ -240,12 +238,12 @@ backend/
   tests/
 frontend/        React app, and the Caddy config that serves it
 db/              Postgres + PostGIS image (x86 and ARM)
-infra/           Terraform for the cloud server, and deployment notes
-.github/         CI and deploy workflows
+docs/            demo recording, and how the live site is self-hosted
+.github/         CI workflow
 docker-compose.yml
 ```
 
-Deployment is described in [infra/README.md](infra/README.md).
+How the live site is hosted is described in [docs/self-hosting.md](docs/self-hosting.md).
 
 ## Data and attribution
 
