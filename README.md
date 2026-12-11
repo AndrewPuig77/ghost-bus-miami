@@ -9,9 +9,13 @@ GPS ping is stored, and that history is used to measure reliability: **ghost bus
 that were scheduled but never showed up), lateness, bunching, and arrival estimates with honest
 ranges instead of a single minute.
 
-**Status:** complete and runs locally with Docker Compose: live map, ghost bus detection,
-report cards, arrival ranges, fallback mode and commute alerts. Deployment to Oracle Cloud is
-written (Terraform and GitHub Actions) but not running; there is no public site.
+**Live:** https://andrew-puig-ideapad-flex-5-16iau7.tail036940.ts.net
+
+**Status:** complete: live map, ghost bus detection, report cards, arrival ranges, fallback
+mode and commute alerts. The site is self-hosted on a home server (an Ubuntu laptop running
+the Docker Compose stack, published over HTTPS with Tailscale Funnel), collecting 24/7.
+Deployment to Oracle Cloud is also written (Terraform and GitHub Actions), for if a free
+server becomes available.
 
 ## Demo
 
@@ -122,6 +126,9 @@ Each finished trip gets one outcome:
 - **Push alerts without accounts:** a browser is identified by its push endpoint, which only
   travels in request bodies. Endpoints are limited to the real push services, so the server
   can't be pointed at internal addresses.
+- **Self-hosted:** the same Compose stack runs on a home laptop. Tailscale Funnel gives it a
+  public HTTPS address without opening router ports or exposing the home IP; Postgres, Redis
+  and the API listen only on localhost, and every service restarts on its own after a reboot.
 - **Infrastructure as code:** Terraform creates the cloud network and server; GitHub Actions
   runs lint, tests against a real PostGIS database, image builds and Terraform validation on
   every pull request, then deploys `main` after CI passes.
