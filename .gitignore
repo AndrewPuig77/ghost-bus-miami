@@ -23,16 +23,6 @@ data/
 .DS_Store
 Thumbs.db
 
-# Terraform
-.terraform/
-*.tfstate
-*.tfstate.*
-*.tfvars
-!*.tfvars.example
-infra/terraform/backend.hcl
-tfplan
-crash.log
-
 # Keys, wherever they end up
 *.pem
 *.key
