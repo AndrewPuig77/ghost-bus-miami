@@ -22,10 +22,10 @@ class Settings(BaseSettings):
     swiftly_window_s: float = 900
     gtfs_refresh_interval_s: float = 24 * 3600
     raw_retention_days: int = 3
-    # Raw GPS pings are only read by detection, which can re-judge a day up to 25 days old
-    # and looks 14 days further back for the routes the feed covers. Computed results
-    # (trip outcomes, stop arrivals, bunching) are kept forever. 0 keeps pings forever.
-    ping_retention_days: int = 45
+    # Whole calendar months of history to keep: raw GPS pings and computed results (trip
+    # outcomes, stop arrivals, bunching). On the 1st of each month the oldest month goes.
+    # At about 0.5 GB of pings a day, 11 months is roughly 165-180 GB. 0 keeps everything.
+    retention_months: int = 11
 
     # API: vehicles not heard from in this long are left off the map.
     vehicle_max_age_s: int = 1800

@@ -16,8 +16,10 @@ Swiftly feeds ─► laptop (Ubuntu, Docker Compose)
 
 ## What it needs
 
-- 8 GB of RAM or more, and about 50 GB of free disk. Raw GPS pings take about 0.5 GB a day
-  and are kept 45 days (`PING_RETENTION_DAYS`); the computed results grow by a few GB a year.
+- 8 GB of RAM or more, and about 200 GB of free disk. Raw GPS pings take about 0.5 GB a day.
+  The last 11 whole months are kept (`RETENTION_MONTHS`), about 165-180 GB, and on the 1st of
+  each month the oldest month is removed. Set `RETENTION_MONTHS=2` (about 30 GB) on a smaller
+  disk.
 - Plugged in and online all the time. Ethernet is more reliable than Wi-Fi.
 
 ## Setup

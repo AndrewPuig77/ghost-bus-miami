@@ -40,13 +40,16 @@ Recorded on December 1, 2026, running locally against real Miami-Dade data
 | | Feature |
 |---|---|
 | ✅ | **Live map.** Every bus, updated over a WebSocket as new positions arrive |
-| ✅ | **Freshness.** Each bus is colored by how old its GPS fix is, so a stale position looks stale |
-| ✅ | **Route view.** Pick a route to see only its buses, drawn on the route's actual path |
+| ✅ | **Live lateness.** Each bus is colored by how late it is right now, or by how old its GPS fix is |
+| ✅ | **Route view.** Search routes by number or place, star favorites, and share a link to any route |
 | ✅ | **Ghost bus detection.** Scheduled trips that were never canceled and never appeared |
 | ✅ | **Lateness and bunching**, measured at every stop from the GPS history |
 | ✅ | **Route report cards.** A letter grade per route, with on-time rates by hour |
 | ✅ | **Arrival ranges.** "Usually 7:44–7:53", from how that bus has actually run |
 | ✅ | **Fallback mode.** When live data is down, the site says so and leans on the schedule and history |
+| ✅ | **Bus details.** Click a bus to see which way it's heading, how late it is, its next stop, its route drawn on the map, and how that trip usually does |
+| ✅ | **Near me.** Shows where you are and the stops within a 10-minute walk, with their next buses |
+| ✅ | **Phones and dark mode.** The panel minimizes to a bar on small screens, and the site follows the device's dark mode |
 | ✅ | **Commute alerts.** A browser notification if your bus is canceled or no bus is tracking it |
 
 ## How it works
@@ -117,9 +120,9 @@ Each finished trip gets one outcome:
 - **Data quality:** pings with impossible timestamps or `(0, 0)` positions are dropped, a
   repeated GPS timestamp is stored once, and canceled trips keep when they were first seen
   canceled.
-- **Bounded storage:** raw pings (about 0.5 GB a day) are kept 45 days, long enough to
-  re-judge any recent day; the computed results are kept forever. Expired days are dropped
-  as whole partitions, which is instant and frees the disk at once.
+- **Bounded storage:** the last 11 whole months of history are kept (raw pings are about
+  0.5 GB a day). On the 1st of each month the oldest month is removed: ping days and
+  monthly arrival partitions are dropped whole, which is instant and frees the disk at once.
 - **Never blaming the agency for our outages:** if the worker missed more than 5 minutes of
   polls during a trip, the trip is `no_data`, not `ghost`.
 - **Push alerts without accounts:** a browser is identified by its push endpoint, which only
@@ -214,6 +217,9 @@ npm run dev    # http://localhost:5173
 | `GET /api/today` | The latest day's outcomes, on-time rate, bunching and worst routes |
 | `GET /api/report-cards` | Every route's grade over the last 30 days, worst first |
 | `GET /api/routes/{id}/report` | One route's report card, by day and by hour |
+| `GET /api/trips/{id}` | A running trip: how late it is now, next stop, path, and its track record |
+| `GET /api/vehicles/delays` | Roughly how late each bus is right now, from its next stop |
+| `GET /api/stops/nearby?lat=&lon=` | The closest stops within walking distance, with the routes serving them |
 | `GET /api/stops/{id}/departures` | Upcoming buses at a stop, with arrival ranges and live status |
 | `GET /api/alerts/key` | The push public key (404 while alerts are off) |
 | `POST /api/alerts` | Save a commute alert for this browser |

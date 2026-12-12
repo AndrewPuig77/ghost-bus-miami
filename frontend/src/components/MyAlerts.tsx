@@ -17,7 +17,7 @@ export function MyAlerts() {
   if (!available) return null;
   return (
     <details className="section">
-      <summary className="field__label">My alerts ({alerts.length})</summary>
+      <summary className="section__title">My alerts ({alerts.length})</summary>
       {alerts.length === 0 ? (
         <p className="today__empty">
           Pick a route, click your stop, then "Alert me" on your bus. You'll get a notification

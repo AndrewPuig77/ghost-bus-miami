@@ -2,7 +2,7 @@
 
 import re
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from psycopg import sql
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
@@ -115,3 +115,44 @@ async def route_stops(request: Request, route_id: str) -> list[dict]:
     for row in rows:
         row["directions"] = row["directions"] or []
     return rows
+
+
+NEARBY_RADIUS_M = 800  # about a 10-minute walk
+NEARBY_LIMIT = 8
+
+
+@router.get("/api/stops/nearby")
+async def nearby_stops(
+    request: Request,
+    lat: float = Query(ge=-90, le=90),
+    lon: float = Query(ge=-180, le=180),
+) -> list[dict]:
+    """The closest stops within walking distance, nearest first, with the routes serving each."""
+    return await fetch_all(
+        request.app.state.pool,
+        f"""
+        WITH here AS (SELECT ST_SetSRID(ST_MakePoint(%(lon)s, %(lat)s), 4326)::geography AS pt),
+        near AS (
+            SELECT s.stop_id, s.name, s.code, s.geom, ST_Distance(s.geom, here.pt) AS dist
+            FROM stops s, here
+            WHERE s.feed_version_id = {ACTIVE_VERSION}
+              AND ST_DWithin(s.geom, here.pt, %(radius)s)
+            ORDER BY s.geom <-> here.pt
+            LIMIT %(limit)s
+        )
+        SELECT n.stop_id, n.name, n.code,
+               round(ST_Y(n.geom::geometry)::numeric, 6)::float8 AS lat,
+               round(ST_X(n.geom::geometry)::numeric, 6)::float8 AS lon,
+               round(n.dist)::int AS distance_m,
+               ARRAY(
+                   SELECT DISTINCT t.route_id
+                   FROM stop_times st
+                   JOIN trips t ON t.feed_version_id = st.feed_version_id
+                       AND t.trip_id = st.trip_id
+                   WHERE st.feed_version_id = {ACTIVE_VERSION} AND st.stop_id = n.stop_id
+               ) AS route_ids
+        FROM near n
+        ORDER BY n.dist
+        """,
+        {"lat": lat, "lon": lon, "radius": NEARBY_RADIUS_M, "limit": NEARBY_LIMIT},
+    )

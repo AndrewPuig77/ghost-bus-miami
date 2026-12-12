@@ -77,7 +77,7 @@ class Ingestor:
         if time.monotonic() - self._last_prune > PRUNE_EVERY_S:
             await self.store.prune(
                 self.settings.raw_retention_days,
-                ping_retention_days=self.settings.ping_retention_days,
+                retention_months=self.settings.retention_months,
             )
             self._last_prune = time.monotonic()
         canceled = sum(u.status == "canceled" for u in updates)
