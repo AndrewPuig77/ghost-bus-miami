@@ -55,6 +55,35 @@ ON CONFLICT (service_date, trip_id) DO UPDATE SET
 """
 
 
+# Computed results and live trip statuses, keyed by service day. stop_arrivals, the big
+# one, is split into monthly partitions that are dropped whole instead.
+RESULT_TABLES = ("trip_outcomes", "bunching_events", "trip_status")
+ARRIVAL_PARTITION = re.compile(r"stop_arrivals_(\d{6})")
+ARRIVAL_PARTITIONS = """
+SELECT c.relname FROM pg_inherits i
+JOIN pg_class c ON c.oid = i.inhrelid
+JOIN pg_class p ON p.oid = i.inhparent
+WHERE p.relname = 'stop_arrivals'
+"""
+
+# Detection re-judges days up to 25 days old and looks 14 days further back, so history
+# shorter than this would starve it.
+MIN_RETENTION_MONTHS = 2
+
+
+def retention_cutoff(today: date, months: int) -> date | None:
+    """First day kept: the 1st of the month `months` before this one. None keeps everything.
+
+    With 11 months on 2026-12-12 that is 2026-01-01; on 2027-01-01 it moves to 2026-02-01,
+    so January 2026 goes as a whole.
+    """
+    if months <= 0:
+        return None
+    months = max(months, MIN_RETENTION_MONTHS)
+    index = today.year * 12 + (today.month - 1) - months
+    return date(index // 12, index % 12 + 1, 1)
+
+
 class Store:
     FEED_VERSION_TTL_S = 600
 
@@ -178,14 +207,11 @@ class Store:
                 (feed, started_at, duration_ms, http_status, ok, entity_count, error),
             )
 
-    async def drop_old_pings(self, retention_days: int, today: date) -> list[str]:
-        """Drop daily ping partitions entirely older than `retention_days` before `today`.
+    async def drop_old_pings(self, cutoff: date) -> list[str]:
+        """Drop daily ping partitions for days before `cutoff`.
 
         Dropping a whole day is instant and frees the disk at once, unlike DELETE.
         """
-        if retention_days <= 0:
-            return []
-        cutoff = today - timedelta(days=retention_days)
         dropped = []
         async with self.pool.connection() as conn:
             for (name,) in await (await conn.execute(PING_PARTITIONS)).fetchall():
@@ -198,18 +224,39 @@ class Store:
                     self._partitions.discard(day)
                     dropped.append(name)
         if dropped:
-            log.info("dropped %d day(s) of pings older than %d days", len(dropped), retention_days)
+            log.info("dropped %d day(s) of pings before %s", len(dropped), cutoff)
         return sorted(dropped)
+
+    async def drop_old_results(self, cutoff: date) -> None:
+        """Delete computed results and trip statuses for service days before `cutoff`."""
+        async with self.pool.connection() as conn:
+            # The cutoff is always the 1st of a month, so earlier months go whole.
+            for (name,) in await (await conn.execute(ARRIVAL_PARTITIONS)).fetchall():
+                match = ARRIVAL_PARTITION.fullmatch(name)
+                if match and datetime.strptime(match.group(1), "%Y%m").date() < cutoff:
+                    await conn.execute(sql.SQL("DROP TABLE {}").format(sql.Identifier(name)))
+                    log.info("dropped %s", name)
+            for table in RESULT_TABLES:
+                cur = await conn.execute(
+                    sql.SQL("DELETE FROM {} WHERE service_date < %s").format(sql.Identifier(table)),
+                    (cutoff,),
+                )
+                if cur.rowcount:
+                    log.info("deleted %d %s row(s) before %s", cur.rowcount, table, cutoff)
 
     async def prune(
         self,
         raw_retention_days: int,
         runs_retention_days: int = 30,
-        ping_retention_days: int = 0,
+        retention_months: int = 0,
         today: date | None = None,
     ) -> None:
-        """Delete raw trip-update payloads, ingest logs and pings past their retention."""
-        await self.drop_old_pings(ping_retention_days, today or datetime.now(UTC).date())
+        """Delete raw trip-update payloads and ingest logs past their retention, and history
+        (pings and results) older than `retention_months` whole months."""
+        cutoff = retention_cutoff(today or datetime.now(UTC).date(), retention_months)
+        if cutoff:
+            await self.drop_old_pings(cutoff)
+            await self.drop_old_results(cutoff)
         async with self.pool.connection() as conn:
             await conn.execute(
                 "DELETE FROM trip_update_raw WHERE fetched_at < now() - make_interval(days => %s)",

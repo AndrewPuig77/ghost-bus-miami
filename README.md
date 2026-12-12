@@ -120,9 +120,9 @@ Each finished trip gets one outcome:
 - **Data quality:** pings with impossible timestamps or `(0, 0)` positions are dropped, a
   repeated GPS timestamp is stored once, and canceled trips keep when they were first seen
   canceled.
-- **Bounded storage:** raw pings (about 0.5 GB a day) are kept 45 days, long enough to
-  re-judge any recent day; the computed results are kept forever. Expired days are dropped
-  as whole partitions, which is instant and frees the disk at once.
+- **Bounded storage:** the last 11 whole months of history are kept (raw pings are about
+  0.5 GB a day). On the 1st of each month the oldest month is removed: ping days and
+  monthly arrival partitions are dropped whole, which is instant and frees the disk at once.
 - **Never blaming the agency for our outages:** if the worker missed more than 5 minutes of
   polls during a trip, the trip is `no_data`, not `ghost`.
 - **Push alerts without accounts:** a browser is identified by its push endpoint, which only

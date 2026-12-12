@@ -8,7 +8,7 @@ import pytest
 from psycopg_pool import AsyncConnectionPool
 
 from app.worker.parse import TripStatusUpdate, VehiclePing
-from app.worker.store import Store
+from app.worker.store import Store, retention_cutoff
 
 pytestmark = pytest.mark.anyio
 
@@ -89,25 +89,53 @@ async def test_raw_payloads_runs_and_pruning(store, dsn):
     assert one(dsn, "SELECT count(*), bool_and(NOT ok) FROM ingest_runs") == (1, True)
 
 
-async def test_old_ping_days_are_dropped(store, dsn):
-    today = date(2026, 12, 31)
-    for age in (0, 45, 46, 60):  # days before today
-        ts = datetime.combine(today - timedelta(days=age), datetime.min.time(), UTC)
-        await store.insert_pings([VehiclePing(f"V{age}", ts, 25.7, -80.3)], ts, None)
+def test_retention_cutoff_moves_a_month_at_a_time():
+    assert retention_cutoff(date(2026, 12, 12), 11) == date(2026, 1, 1)
+    assert retention_cutoff(date(2026, 12, 31), 11) == date(2026, 1, 1)
+    # A new month: the oldest month (January 2026) goes as a whole.
+    assert retention_cutoff(date(2027, 1, 1), 11) == date(2026, 2, 1)
+    assert retention_cutoff(date(2026, 3, 5), 11) == date(2025, 4, 1)
+    assert retention_cutoff(date(2026, 3, 5), 0) is None
+    # Too short would starve re-judging, so at least 2 months are kept.
+    assert retention_cutoff(date(2026, 3, 5), 1) == date(2026, 1, 1)
 
-    await store.prune(raw_retention_days=3, ping_retention_days=45, today=today)
 
-    left = {r[0] for r in all_rows(dsn, "SELECT vehicle_id FROM vehicle_positions")}
-    assert left == {"V0", "V45"}  # day 45 is the oldest kept
-    assert one(dsn, "SELECT to_regclass('vehicle_positions_20261115')")[0] is None
+async def test_old_months_are_dropped(store, dsn):
+    today = date(2027, 1, 1)  # cutoff: 2026-02-01
+    days = {"jan": date(2026, 1, 31), "feb": date(2026, 2, 1), "now": today}
+    for name, day in days.items():
+        ts = datetime.combine(day, datetime.min.time(), UTC)
+        await store.insert_pings([VehiclePing(name, ts, 25.7, -80.3)], ts, None)
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        for name, day in days.items():
+            conn.execute(
+                "INSERT INTO trip_status (service_date, trip_id, status, first_seen_at, "
+                "last_seen_at) VALUES (%s, %s, 'scheduled', now(), now())",
+                (day, name),
+            )
+            start = day.replace(day=1)
+            end = (start + timedelta(days=32)).replace(day=1)
+            conn.execute(
+                f"CREATE TABLE IF NOT EXISTS stop_arrivals_{day:%Y%m} PARTITION OF stop_arrivals "
+                f"FOR VALUES FROM ('{start}') TO ('{end}')"
+            )
+
+    await store.prune(raw_retention_days=3, retention_months=11, today=today)
+
+    pings = {r[0] for r in all_rows(dsn, "SELECT vehicle_id FROM vehicle_positions")}
+    assert {"feb", "now"} <= pings and "jan" not in pings
+    statuses = {r[0] for r in all_rows(dsn, "SELECT trip_id FROM trip_status")}
+    assert {"feb", "now"} <= statuses and "jan" not in statuses
+    assert one(dsn, "SELECT to_regclass('stop_arrivals_202601')")[0] is None
+    assert one(dsn, "SELECT to_regclass('stop_arrivals_202602')")[0] is not None
 
     # Pings can arrive for a dropped day again (a late fix); its partition comes back.
-    ts = datetime(2026, 11, 15, 12, tzinfo=UTC)
+    ts = datetime(2026, 1, 15, 12, tzinfo=UTC)
     assert await store.insert_pings([VehiclePing("late", ts, 25.7, -80.3)], ts, None) == 1
 
 
-async def test_ping_retention_zero_keeps_everything(store, dsn):
+async def test_retention_zero_keeps_everything(store, dsn):
     ts = datetime(2020, 1, 1, tzinfo=UTC)
     await store.insert_pings([VehiclePing("ancient", ts, 25.7, -80.3)], ts, None)
-    await store.prune(raw_retention_days=3, ping_retention_days=0)
+    await store.prune(raw_retention_days=3, retention_months=0)
     assert one(dsn, "SELECT count(*) FROM vehicle_positions WHERE vehicle_id = 'ancient'")[0] == 1
