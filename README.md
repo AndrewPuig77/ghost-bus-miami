@@ -47,6 +47,7 @@ Recorded on December 1, 2026, running locally against real Miami-Dade data
 | ✅ | **Route report cards.** A letter grade per route, with on-time rates by hour |
 | ✅ | **Arrival ranges.** "Usually 7:44–7:53", from how that bus has actually run |
 | ✅ | **Fallback mode.** When live data is down, the site says so and leans on the schedule and history |
+| ✅ | **Bus details.** Click a bus to see how late it is right now, its next stop, its route drawn on the map, and how that trip usually does |
 | ✅ | **Commute alerts.** A browser notification if your bus is canceled or no bus is tracking it |
 
 ## How it works
@@ -214,6 +215,7 @@ npm run dev    # http://localhost:5173
 | `GET /api/today` | The latest day's outcomes, on-time rate, bunching and worst routes |
 | `GET /api/report-cards` | Every route's grade over the last 30 days, worst first |
 | `GET /api/routes/{id}/report` | One route's report card, by day and by hour |
+| `GET /api/trips/{id}` | A running trip: how late it is now, next stop, path, and its track record |
 | `GET /api/stops/{id}/departures` | Upcoming buses at a stop, with arrival ranges and live status |
 | `GET /api/alerts/key` | The push public key (404 while alerts are off) |
 | `POST /api/alerts` | Save a commute alert for this browser |

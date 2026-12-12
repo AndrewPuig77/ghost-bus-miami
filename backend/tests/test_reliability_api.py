@@ -8,7 +8,7 @@ import pytest
 import redis
 from fastapi.testclient import TestClient
 
-from app.api import reliability
+from app.api import reliability, trips
 from app.api.main import create_app
 from app.config import Settings
 from app.detection.job import Detector
@@ -109,3 +109,39 @@ def test_departures_with_live_data(client, redis_url):
     by_trip = {d["trip_id"]: d["live"] for d in body["departures"]}
     assert by_trip["T1"] == {"status": "tracking", "vehicle_id": "300", "gps_ts": bus["gps_ts"]}
     assert by_trip["T5"]["status"] == "not_tracking"
+
+
+def test_trip_while_running(client, monkeypatch):
+    # 08:30 on the judged day: T1 left 17 minutes late and has passed stops 1-3.
+    monkeypatch.setattr(
+        trips, "utcnow", lambda: datetime.fromisoformat("2026-11-30T08:30:00-05:00")
+    )
+    body = client.get("/api/trips/T1").json()
+    assert body["service_date"] == "2026-11-30"
+    assert body["route"]["short_name"] == "1"
+    assert body["route"]["grade"] == "F"
+    assert body["shape"]["type"] == "LineString"
+    assert body["progress"] == {"stops_total": 4, "stops_passed": 3}
+    assert body["latest"]["stop_name"] == "Stop 3"
+    assert body["latest"]["delay_s"] == pytest.approx(17 * 60, abs=30)
+    assert body["next_stop"] == {
+        "stop_id": "S4",
+        "stop_name": "Stop 4",
+        "scheduled_at": "2026-11-30T13:15:00+00:00",
+    }
+    # Its own record: the finished run of this same trip, 17 minutes late.
+    assert body["history"]["judged"] == 1 and body["history"]["showed_up"] == 1
+    assert body["history"]["typical_delay_s"] == pytest.approx(17 * 60, abs=30)
+
+
+def test_trip_not_started_and_unknown(client, monkeypatch):
+    monkeypatch.setattr(
+        trips, "utcnow", lambda: datetime.fromisoformat("2026-11-30T08:30:00-05:00")
+    )
+    body = client.get("/api/trips/T2").json()  # scheduled 08:40, never showed up
+    assert body["latest"] is None
+    assert body["progress"]["stops_passed"] == 0
+    assert body["next_stop"]["stop_id"] == "S1"
+    assert body["history"]["judged"] == 1 and body["history"]["showed_up"] == 0
+    assert client.get("/api/trips/nope").status_code == 404
+
