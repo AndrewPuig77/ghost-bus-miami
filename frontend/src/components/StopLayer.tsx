@@ -5,6 +5,8 @@ import {
   clockTime,
   fetchDepartures,
   fetchStops,
+  destination,
+  tidyName,
   type Departure,
   type Departures,
   type Stop,
@@ -37,6 +39,7 @@ export function StopLayer({ routeId, color }: Props) {
           key={s.stop_id}
           center={[s.lat, s.lon]}
           radius={4}
+          bubblingMouseEvents={false}
           pathOptions={{ color, weight: 2, fillColor: "#ffffff", fillOpacity: 1 }}
         >
           {/* Popup content mounts only while open, so departures load on click. */}
@@ -49,7 +52,14 @@ export function StopLayer({ routeId, color }: Props) {
   );
 }
 
-function StopDepartures({ stop, routeId }: { stop: Stop; routeId: string }) {
+/** A stop's next buses: on one route, or on every route when routeId is left out. */
+export function StopDepartures({
+  stop,
+  routeId,
+}: {
+  stop: Pick<Stop, "stop_id" | "name">;
+  routeId?: string;
+}) {
   const alertsAvailable = useAlertsAvailable();
   const [data, setData] = useState<Departures | null>(null);
   const [failed, setFailed] = useState(false);
@@ -69,7 +79,7 @@ function StopDepartures({ stop, routeId }: { stop: Stop; routeId: string }) {
 
   return (
     <div className="stop-popup">
-      <div className="bus-popup__title">{stop.name ?? stop.stop_id}</div>
+      <div className="bus-popup__title">{stop.name ? tidyName(stop.name) : stop.stop_id}</div>
       {failed && <p className="today__meta">Couldn't load departures.</p>}
       {!data && !failed && <p className="today__meta">Loading…</p>}
       {data && data.departures.length === 0 && (
@@ -113,7 +123,7 @@ function DepartureRow({ departure: d, stopId, alertsAvailable }: RowProps) {
         <span className="departure__time">{clockTime(d.scheduled_at)}</span>
         <span className={`live live--${d.live.status}`}>{LIVE_LABEL[d.live.status]}</span>
       </div>
-      {d.headsign && <div className="departure__headsign">{d.headsign}</div>}
+      {d.headsign && <div className="departure__headsign">{destination(d.headsign)}</div>}
       <div className="departure__history">
         {h.early && h.late ? (
           <>

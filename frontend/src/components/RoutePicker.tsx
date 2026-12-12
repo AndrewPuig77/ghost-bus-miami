@@ -1,6 +1,7 @@
 import { type KeyboardEvent, useId, useMemo, useRef, useState } from "react";
 
 import { routeLabel, tidyName, type Route } from "../api";
+import { useFavorites } from "../storage";
 import { RouteBadge } from "./RouteBadge";
 
 interface Props {
@@ -37,13 +38,19 @@ export function RoutePicker({ routes, activeByRoute, selectedRouteId, onSelectRo
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
+  const [favorites, toggleFavorite] = useFavorites();
 
   const selected = routes.find((r) => r.route_id === selectedRouteId);
-  // "All active routes" leads the list until the user starts typing.
-  const options = useMemo(() => {
+  const isFavorite = (routeId: string) => favorites.includes(routeId);
+  // "All active routes" leads until the user types; then favorites, then everything else.
+  const { options, favoriteCount } = useMemo(() => {
     const found = routes.filter((r) => matches(r, query)).map((r) => r.route_id);
-    return query.trim() ? found : [ALL, ...found];
-  }, [routes, query]);
+    const favs = found.filter((rid) => favorites.includes(rid));
+    const rest = found.filter((rid) => !favorites.includes(rid));
+    const lead = query.trim() ? [] : [ALL];
+    return { options: [...lead, ...favs, ...rest], favoriteCount: favs.length };
+  }, [routes, query, favorites]);
+  const firstFavorite = options[0] === ALL ? 1 : 0;
   const byId = useMemo(() => new Map(routes.map((r) => [r.route_id, r])), [routes]);
 
   function openList() {
@@ -115,6 +122,18 @@ export function RoutePicker({ routes, activeByRoute, selectedRouteId, onSelectRo
           }}
           onKeyDown={onKeyDown}
         />
+        {selected && !open && (
+          <button
+            type="button"
+            className={`picker__star ${isFavorite(selected.route_id) ? "picker__star--on" : ""}`}
+            aria-pressed={isFavorite(selected.route_id)}
+            aria-label={`Favorite route ${routeLabel(selected)}`}
+            title={isFavorite(selected.route_id) ? "Remove from favorites" : "Add to favorites"}
+            onClick={() => toggleFavorite(selected.route_id)}
+          >
+            {isFavorite(selected.route_id) ? "★" : "☆"}
+          </button>
+        )}
         {selected && !open ? (
           <button
             type="button"
@@ -135,7 +154,19 @@ export function RoutePicker({ routes, activeByRoute, selectedRouteId, onSelectRo
           {options.length === 0 && <li className="picker__empty">No routes match "{query}"</li>}
           {options.map((routeId, i) => {
             const route = byId.get(routeId);
-            return (
+            // Group headings only when there are favorites to separate.
+            const heading =
+              favoriteCount > 0 && i === firstFavorite
+                ? "Your favorites"
+                : favoriteCount > 0 && i === firstFavorite + favoriteCount
+                  ? "All routes"
+                  : null;
+            return [
+              heading && (
+                <li key={`h-${heading}`} role="presentation" className="picker__group">
+                  {heading}
+                </li>
+              ),
               <li
                 key={routeId || "all"}
                 id={`${id}-opt-${i}`}
@@ -152,14 +183,21 @@ export function RoutePicker({ routes, activeByRoute, selectedRouteId, onSelectRo
                 {route ? (
                   <>
                     <RouteBadge route={route} />
-                    <span>{route.long_name ? tidyName(route.long_name) : routeLabel(route)}</span>
+                    <span>
+                      {isFavorite(routeId) && (
+                        <span className="picker__fav" aria-label="Favorite">
+                          ★{" "}
+                        </span>
+                      )}
+                      {route.long_name ? tidyName(route.long_name) : routeLabel(route)}
+                    </span>
                     <span className="picker__count">{busCount(activeByRoute.get(routeId))}</span>
                   </>
                 ) : (
                   <span className="picker__all">All active routes · every bus running now</span>
                 )}
-              </li>
-            );
+              </li>,
+            ];
           })}
         </ul>
       )}

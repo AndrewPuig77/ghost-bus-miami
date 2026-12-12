@@ -40,15 +40,16 @@ Recorded on December 1, 2026, running locally against real Miami-Dade data
 | | Feature |
 |---|---|
 | ✅ | **Live map.** Every bus, updated over a WebSocket as new positions arrive |
-| ✅ | **Freshness.** Each bus is colored by how old its GPS fix is, so a stale position looks stale |
-| ✅ | **Route view.** Search routes by number or place to see only their buses, drawn on the route's actual path |
+| ✅ | **Live lateness.** Each bus is colored by how late it is right now, or by how old its GPS fix is |
+| ✅ | **Route view.** Search routes by number or place, star favorites, and share a link to any route |
 | ✅ | **Ghost bus detection.** Scheduled trips that were never canceled and never appeared |
 | ✅ | **Lateness and bunching**, measured at every stop from the GPS history |
 | ✅ | **Route report cards.** A letter grade per route, with on-time rates by hour |
 | ✅ | **Arrival ranges.** "Usually 7:44–7:53", from how that bus has actually run |
 | ✅ | **Fallback mode.** When live data is down, the site says so and leans on the schedule and history |
-| ✅ | **Bus details.** Click a bus to see how late it is right now, its next stop, its route drawn on the map, and how that trip usually does |
-| ✅ | **Works on phones.** The panel minimizes to a bar on small screens, so the map stays visible |
+| ✅ | **Bus details.** Click a bus to see which way it's heading, how late it is, its next stop, its route drawn on the map, and how that trip usually does |
+| ✅ | **Near me.** Shows where you are and the stops within a 10-minute walk, with their next buses |
+| ✅ | **Phones and dark mode.** The panel minimizes to a bar on small screens, and the site follows the device's dark mode |
 | ✅ | **Commute alerts.** A browser notification if your bus is canceled or no bus is tracking it |
 
 ## How it works

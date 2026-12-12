@@ -14,6 +14,7 @@
   --shadow: 0 4px 16px rgb(15 23 42 / 0.14);
   --border-strong: #cbd5e1;
   --map-bg: #e5e7eb;
+  color-scheme: light dark;
 
   /* Spacing and shape */
   --space-1: 4px;
@@ -231,6 +232,40 @@ body,
   pointer-events: none;
 }
 
+.picker__star {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.picker__star--on {
+  color: #f59e0b;
+}
+
+.picker__star:hover {
+  background: var(--surface);
+}
+
+.picker__group {
+  padding: var(--space-2) var(--space-2) var(--space-1);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.picker__fav {
+  color: #f59e0b;
+}
+
 .picker__clear {
   flex: none;
   width: 28px;
@@ -365,6 +400,35 @@ body,
   width: 10px;
   height: 10px;
   border-radius: 50%;
+}
+
+/* Two-way switch: what the bus colors mean */
+.segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  margin-bottom: var(--space-2);
+  padding: 2px;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.segmented__option {
+  min-height: 32px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.segmented__option[aria-checked="true"] {
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: 0 1px 3px rgb(15 23 42 / 0.2);
 }
 
 /* Collapsible panel sections */
@@ -574,8 +638,10 @@ details[open] > .section__title::after {
 }
 
 .departures {
+  max-height: min(320px, 45vh);
   margin: 0;
   padding: 0;
+  overflow-y: auto;
   list-style: none;
 }
 
@@ -878,5 +944,137 @@ details[open] > .section__title::after {
 @media (max-width: 360px) {
   .stats {
     grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* "Near me": bottom right, above the attribution */
+.near-me {
+  position: absolute;
+  right: 12px;
+  bottom: 36px;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-2);
+  max-width: min(280px, calc(100% - 24px));
+}
+
+.near-me__button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.near-me__button:disabled {
+  color: var(--muted);
+  cursor: progress;
+}
+
+.near-me__icon {
+  font-size: 18px;
+  line-height: 1;
+}
+
+/* A location target: ring with a dot */
+.near-me__icon--target {
+  width: 16px;
+  height: 16px;
+  border: 2px solid #2563eb;
+  border-radius: 50%;
+  background: radial-gradient(#2563eb 0 3px, transparent 3.5px);
+}
+
+.near-me__note {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+}
+
+.near-stop__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin-bottom: var(--space-1);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.heading-arrow {
+  display: inline-block;
+  width: 14px;
+  color: var(--accent);
+  font-weight: 800;
+  text-align: center;
+}
+
+/* Phones: the status bar sits bottom centre, so Near me moves above it. */
+@media (max-width: 600px) {
+  .near-me {
+    bottom: 72px;
+  }
+
+  .near-me__button {
+    padding: 0 var(--space-3);
+  }
+}
+
+/* Dark mode follows the device setting. Last in the file so it wins over the rules above. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f172a;
+    --surface: #1e293b;
+    --text: #e2e8f0;
+    --muted: #94a3b8; /* 6.9:1 on --bg */
+    --border: #1e293b;
+    --border-strong: #334155;
+    --accent: #2dd4bf;
+    --good: #4ade80;
+    --bad: #f87171;
+    --warn-bg: #431407;
+    --warn-border: #7c2d12;
+    --warn-text: #fdba74;
+    --shadow: 0 4px 16px rgb(0 0 0 / 0.5);
+    --map-bg: #1f2937;
+  }
+
+  /* Invert the light map into a dark one; hue-rotate keeps water blue-ish. */
+  .map .leaflet-tile-pane {
+    filter: invert(1) hue-rotate(180deg) grayscale(0.8) brightness(0.85) contrast(0.9);
+  }
+
+  .leaflet-popup-content-wrapper,
+  .leaflet-popup-tip {
+    background: var(--bg);
+    color: var(--text);
+  }
+
+  .leaflet-container a.leaflet-popup-close-button {
+    color: var(--muted);
+  }
+
+  .leaflet-control-attribution {
+    background: rgb(15 23 42 / 0.8) !important;
+    color: var(--muted);
+  }
+
+  .leaflet-control-attribution a {
+    color: var(--accent);
   }
 }

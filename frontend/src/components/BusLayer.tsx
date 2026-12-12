@@ -4,6 +4,7 @@ import { CircleMarker, Polyline, Popup } from "react-leaflet";
 import {
   clockTime,
   delayText,
+  destination,
   fetchTrip,
   isOnTime,
   tidyName,
@@ -12,6 +13,7 @@ import {
   type Vehicle,
 } from "../api";
 import { FRESHNESS, formatAge, freshnessOf } from "../freshness";
+import { LATENESS, compass, latenessOf, pathBearing, type ColorMode } from "../lateness";
 import { GradeBadge } from "./GradeBadge";
 import { RouteBadge } from "./RouteBadge";
 
@@ -20,14 +22,14 @@ interface Props {
   routes: Map<string, Route>;
   serverNow: number;
   onSelectRoute: (routeId: string) => void;
+  colorMode: ColorMode;
+  delays: Record<string, number>;
+  headings: Map<string, number>;
+  /** Bumped when the map is tapped, to close the open bus and its path. */
+  clearSignal: number;
 }
 
 const MPS_TO_MPH = 2.23694;
-
-/** Headsigns repeat the route number ("100 - DOWNTOWN MIAMI"); the badge already shows it. */
-function destination(headsign: string): string {
-  return tidyName(headsign.replace(/^[A-Za-z]*\d+[A-Za-z]*\s*-\s*/, ""));
-}
 
 const TRIP_REFRESH_MS = 30_000;
 
@@ -121,8 +123,12 @@ function TripStats({
   );
 }
 
-export function BusLayer({ vehicles, routes, serverNow, onSelectRoute }: Props) {
+export function BusLayer(props: Props) {
+  const { vehicles, routes, serverNow, onSelectRoute, colorMode, delays, headings, clearSignal } =
+    props;
   const [openId, setOpenId] = useState<string | null>(null);
+  // A tap on the empty map closes the popup (Leaflet does that) and forgets the bus here.
+  useEffect(() => setOpenId(null), [clearSignal]);
   const openBus = openId ? vehicles.find((v) => v.vehicle_id === openId) : undefined;
   const { detail, failed } = useTripDetail(openBus?.trip_id ?? null);
   // GeoJSON is [lon, lat]; Leaflet wants [lat, lon].
@@ -140,20 +146,31 @@ export function BusLayer({ vehicles, routes, serverNow, onSelectRoute }: Props) 
       {vehicles.map((v) => {
         const ageS = (serverNow - Date.parse(v.gps_ts)) / 1000;
         const freshness = freshnessOf(ageS);
-        const color = FRESHNESS[freshness].color;
+        const lateness = latenessOf(delays[v.vehicle_id]);
+        const color =
+          colorMode === "lateness" && v.trip_id !== null
+            ? LATENESS[lateness].color
+            : FRESHNESS[freshness].color;
+        // In lateness mode an old position fades, so stale buses still stand out.
+        const faded = colorMode === "lateness" && (freshness === "stale" || freshness === "lost");
         const inService = v.trip_id !== null;
         const route = v.route_id ? routes.get(v.route_id) : undefined;
         const trip = detail && v.vehicle_id === openId && detail.trip_id === v.trip_id;
+        // No reported or observed direction yet: read it off the trip's path once loaded.
+        const heading =
+          headings.get(v.vehicle_id) ??
+          (trip && detail.shape ? pathBearing(detail.shape.coordinates, v) : undefined);
         return (
           <CircleMarker
             key={v.vehicle_id}
             center={[v.lat, v.lon]}
             radius={inService ? 6 : 4}
+            bubblingMouseEvents={false}
             pathOptions={{
               color: "#ffffff",
               weight: 1.5,
               fillColor: color,
-              fillOpacity: inService ? 0.95 : 0.45,
+              fillOpacity: !inService ? 0.45 : faded ? 0.5 : 0.95,
             }}
             eventHandlers={{
               popupopen: () => setOpenId(v.vehicle_id),
@@ -166,17 +183,46 @@ export function BusLayer({ vehicles, routes, serverNow, onSelectRoute }: Props) 
                   {route ? (
                     <>
                       <RouteBadge route={route} />
-                      {trip && detail.headsign ? `to ${destination(detail.headsign)}`
+                      {trip && detail.headsign
+                        ? `to ${destination(detail.headsign)}`
                         : route.long_name && tidyName(route.long_name)}
                     </>
                   ) : (
                     "Not in service"
                   )}
                 </div>
-                <div className="bus-popup__row">
-                  <span className="dot" style={{ background: color }} />
-                  Position {formatAge(ageS)}
-                  {v.speed !== null && <> · {Math.round(v.speed * MPS_TO_MPH)} mph</>}
+                {route && route.long_name && (
+                  <div className="bus-popup__row bus-popup__muted">
+                    Route {route.short_name ?? route.route_id} · {tidyName(route.long_name)}
+                  </div>
+                )}
+                {heading !== undefined && (
+                  <div className="bus-popup__row">
+                    <span
+                      className="heading-arrow"
+                      style={{ transform: `rotate(${heading}deg)` }}
+                      aria-hidden
+                    >
+                      ↑
+                    </span>
+                    Heading {compass(heading)}
+                    {v.speed !== null && v.speed > 0.5 && (
+                      <> at {Math.round(v.speed * MPS_TO_MPH)} mph</>
+                    )}
+                  </div>
+                )}
+                {colorMode === "lateness" &&
+                  inService &&
+                  !trip &&
+                  delays[v.vehicle_id] !== undefined && (
+                  <div className="bus-popup__row">
+                    <span className="dot" style={{ background: color }} />
+                    About {delayText(delays[v.vehicle_id])}
+                  </div>
+                )}
+                <div className="bus-popup__row bus-popup__muted">
+                  <span className="dot" style={{ background: FRESHNESS[freshness].color }} />
+                  Position updated {formatAge(ageS)}
                 </div>
                 {trip ? (
                   <TripStats detail={detail} onSelectRoute={onSelectRoute} />

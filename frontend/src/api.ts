@@ -189,6 +189,18 @@ export const fetchRouteReport = (routeId: string, signal?: AbortSignal) =>
   getJson<RouteReport>(`/api/routes/${encodeURIComponent(routeId)}/report`, signal);
 export const fetchTrip = (tripId: string, signal?: AbortSignal) =>
   getJson<TripDetail>(`/api/trips/${encodeURIComponent(tripId)}`, signal);
+export interface NearbyStop extends Omit<Stop, "directions"> {
+  distance_m: number;
+  route_ids: string[];
+}
+export interface VehicleDelays {
+  server_time: string;
+  delays: Record<string, number>; // vehicle_id -> seconds late (negative: early)
+}
+export const fetchNearbyStops = (lat: number, lon: number, signal?: AbortSignal) =>
+  getJson<NearbyStop[]>(`/api/stops/nearby?lat=${lat}&lon=${lon}`, signal);
+export const fetchDelays = (signal?: AbortSignal) =>
+  getJson<VehicleDelays>("/api/vehicles/delays", signal);
 export const fetchStops = (routeId: string, signal?: AbortSignal) =>
   getJson<Stop[]>(`/api/routes/${encodeURIComponent(routeId)}/stops`, signal);
 export const fetchDepartures = (stopId: string, routeId?: string, signal?: AbortSignal) =>
@@ -227,6 +239,11 @@ export function tidyName(name: string): string {
     if (offset > 0 && /\d/.test(name[offset - 1])) return lower;
     return lower[0].toUpperCase() + lower.slice(1);
   });
+}
+
+/** Headsigns repeat the route number ("100 - DOWNTOWN MIAMI"); badges already show it. */
+export function destination(headsign: string): string {
+  return tidyName(headsign.replace(/^[A-Za-z]*\d+[A-Za-z]*\s*-\s*/, ""));
 }
 
 /** "17 min late", "2 min early", "on time"; whole minutes. */
