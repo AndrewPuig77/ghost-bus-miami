@@ -152,6 +152,25 @@ export interface Departures {
   departures: Departure[];
 }
 
+/** A running trip, for the bus popup: progress against the schedule and its track record. */
+export interface TripDetail {
+  trip_id: string;
+  service_date: string;
+  headsign: string | null;
+  direction_id: number | null;
+  route: RouteInfo & {
+    grade: Grade | null;
+    on_time_pct: number | null;
+    showed_up_pct: number | null;
+  };
+  shape: { type: "LineString"; coordinates: [number, number][] } | null;
+  progress: { stops_total: number; stops_passed: number };
+  // The last stop the bus has passed, and how late it was there.
+  latest: { stop_id: string; stop_name: string | null; delay_s: number; at: string } | null;
+  next_stop: { stop_id: string; stop_name: string | null; scheduled_at: string } | null;
+  history: { days: number; judged: number; showed_up: number; typical_delay_s: number | null };
+}
+
 async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(path, { signal });
   if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
@@ -168,6 +187,8 @@ export const fetchReportCards = (signal?: AbortSignal) =>
   getJson<ReportCards>("/api/report-cards", signal);
 export const fetchRouteReport = (routeId: string, signal?: AbortSignal) =>
   getJson<RouteReport>(`/api/routes/${encodeURIComponent(routeId)}/report`, signal);
+export const fetchTrip = (tripId: string, signal?: AbortSignal) =>
+  getJson<TripDetail>(`/api/trips/${encodeURIComponent(tripId)}`, signal);
 export const fetchStops = (routeId: string, signal?: AbortSignal) =>
   getJson<Stop[]>(`/api/routes/${encodeURIComponent(routeId)}/stops`, signal);
 export const fetchDepartures = (stopId: string, routeId?: string, signal?: AbortSignal) =>
@@ -188,4 +209,34 @@ export function clockTime(iso: string): string {
 
 export function routeLabel(route: Pick<Route, "route_id" | "short_name">): string {
   return route.short_name ?? route.route_id;
+}
+
+// Kept upper case when tidying names: directions and well-known abbreviations.
+const KEEP_UPPER = new Set(["N", "S", "E", "W", "NE", "NW", "SE", "SW", "US", "SR", "FIU", "MDC", "VA", "II"]);
+const KEEP_LOWER = new Set(["via", "to", "and", "of"]);
+
+/** The agency's ALL-CAPS names in title case: "AVENTURA-DOWNTOWN VIA NE 2 AVE" → "Aventura-Downtown via NE 2 Ave". */
+export function tidyName(name: string): string {
+  // Names already in mixed case ("City of Coral Gables Trolley") are left alone.
+  if (name !== name.toUpperCase()) return name;
+  return name.replace(/[A-Z][A-Z']*/g, (word, offset: number) => {
+    if (KEEP_UPPER.has(word)) return word;
+    const lower = word.toLowerCase();
+    if (offset > 0 && KEEP_LOWER.has(lower)) return lower;
+    // Letters straight after a number are a suffix: "7ST" → "7st".
+    if (offset > 0 && /\d/.test(name[offset - 1])) return lower;
+    return lower[0].toUpperCase() + lower.slice(1);
+  });
+}
+
+/** "17 min late", "2 min early", "on time"; whole minutes. */
+export function delayText(seconds: number): string {
+  const minutes = Math.round(seconds / 60);
+  if (minutes === 0) return "on time";
+  return minutes > 0 ? `${minutes} min late` : `${-minutes} min early`;
+}
+
+/** Whether a delay counts as on time: 1 minute early to 5 minutes late, as in the report cards. */
+export function isOnTime(seconds: number): boolean {
+  return seconds >= -60 && seconds <= 300;
 }

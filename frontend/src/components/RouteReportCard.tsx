@@ -1,30 +1,34 @@
 import { useEffect, useState } from "react";
 
-import { fetchRouteReport, type RouteReport } from "../api";
+import { delayText, fetchRouteReport, type RouteReport } from "../api";
 import { GradeBadge } from "./GradeBadge";
 
 function pct(value: number | null | undefined): string {
   return value == null ? "–" : `${Math.round(value)}%`;
 }
 
-function minutes(seconds: number | null | undefined): string {
-  if (seconds == null) return "–";
-  const m = Math.round(seconds / 60);
-  if (m === 0) return "on time";
-  return m > 0 ? `${m} min late` : `${-m} min early`;
-}
-
 /** The selected route's report card: grade, rates, and on-time by day. */
 export function RouteReportCard({ routeId }: { routeId: string }) {
   const [report, setReport] = useState<RouteReport | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     setReport(null);
+    setFailed(false);
     const controller = new AbortController();
-    fetchRouteReport(routeId, controller.signal).then(setReport).catch(console.warn);
+    fetchRouteReport(routeId, controller.signal)
+      .then(setReport)
+      .catch((err: unknown) => {
+        if (err instanceof DOMException) return; // aborted: the route changed
+        console.warn(err);
+        setFailed(true);
+      });
     return () => controller.abort();
   }, [routeId]);
 
+  if (failed) {
+    return <p className="note note--error">Couldn't load this route's report card.</p>;
+  }
   if (!report) return <p className="today__empty">Loading report card…</p>;
   if (!report.judged) {
     return <p className="today__empty">No finished trips checked on this route yet.</p>;
@@ -38,7 +42,7 @@ export function RouteReportCard({ routeId }: { routeId: string }) {
           {report.judged.toLocaleString()} trips over {report.days} day
           {report.days === 1 ? "" : "s"}
           <br />
-          Typical delay: {minutes(report.typical_delay_s)}
+          Typical delay: {report.typical_delay_s == null ? "–" : delayText(report.typical_delay_s)}
         </p>
       </div>
       <dl className="stats">

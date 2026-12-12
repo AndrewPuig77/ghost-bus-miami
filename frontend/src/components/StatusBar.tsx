@@ -30,7 +30,9 @@ export function StatusBar({ service, connection, serverNow, shown }: Props) {
     <div className={`status-bar ${healthy ? "" : "status-bar--warn"}`} role="status">
       <span className={`pulse ${healthy ? "" : "pulse--off"}`} aria-hidden />
       <span>{message}</span>
-      <span className="status-bar__count">{shown} buses</span>
+      <span className="status-bar__count">
+        {shown} {shown === 1 ? "bus" : "buses"}
+      </span>
     </div>
   );
 }

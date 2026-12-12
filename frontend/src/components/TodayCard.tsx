@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { fetchToday, routeLabel, type TodaySummary } from "../api";
+import { fetchToday, routeLabel, tidyName, type TodaySummary } from "../api";
 import { RouteBadge } from "./RouteBadge";
 
 const REFRESH_MS = 5 * 60 * 1000; // the detection job runs every 5 minutes
@@ -25,10 +25,21 @@ function dayLabel(isoDate: string): string {
 /** How buses actually did on the latest service day, from the detection job. */
 export function TodayCard({ onSelectRoute }: Props) {
   const [today, setToday] = useState<TodaySummary | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
-    const load = () => fetchToday(controller.signal).then(setToday).catch(console.warn);
+    const load = () =>
+      fetchToday(controller.signal)
+        .then((t) => {
+          setToday(t);
+          setFailed(false);
+        })
+        .catch((err: unknown) => {
+          if (err instanceof DOMException) return; // aborted on unmount
+          console.warn(err);
+          setFailed(true);
+        });
     load();
     const timer = window.setInterval(load, REFRESH_MS);
     return () => {
@@ -37,7 +48,11 @@ export function TodayCard({ onSelectRoute }: Props) {
     };
   }, []);
 
-  if (!today?.service_date || !today.trips) {
+  if (!today && failed) {
+    return <p className="note note--error">Couldn't load results. Retrying in a few minutes.</p>;
+  }
+  if (!today) return <p className="today__empty">Loading results…</p>;
+  if (!today.service_date || !today.trips) {
     return (
       <p className="today__empty">
         Reliability results appear once trips have finished and been checked.
@@ -86,7 +101,7 @@ export function TodayCard({ onSelectRoute }: Props) {
               <li key={r.route_id}>
                 <button type="button" onClick={() => onSelectRoute(r.route_id)}>
                   <RouteBadge route={r} />
-                  <span className="ranking__name">{r.long_name ?? routeLabel(r)}</span>
+                  <span className="ranking__name">{r.long_name ? tidyName(r.long_name) : routeLabel(r)}</span>
                   <span className="ranking__value">
                     {r.ghost + r.canceled}/{r.trips}
                   </span>

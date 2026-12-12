@@ -1,3 +1,4 @@
+import { canvas } from "leaflet";
 import { useEffect, useMemo, useState } from "react";
 import { MapContainer, TileLayer } from "react-leaflet";
 
@@ -13,6 +14,8 @@ import { useLiveVehicles, useNow } from "./useLiveVehicles";
 import { useServiceStatus } from "./useServiceStatus";
 
 const MIAMI: [number, number] = [25.77, -80.25];
+// Bus dots are small; a canvas tolerance widens their click area so they're easy to tap.
+const RENDERER = canvas({ tolerance: 8 });
 
 export default function App() {
   const { vehicles, connection, clockOffsetMs } = useLiveVehicles();
@@ -54,6 +57,15 @@ export default function App() {
     [vehicles, showOutOfService, selectedRouteId],
   );
 
+  // Buses in service on each route right now, for the route picker.
+  const activeByRoute = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const v of vehicles.values()) {
+      if (v.trip_id !== null && v.route_id) m.set(v.route_id, (m.get(v.route_id) ?? 0) + 1);
+    }
+    return m;
+  }, [vehicles]);
+
   const counts = useMemo(() => {
     const c = Object.fromEntries(FRESHNESS_ORDER.map((f) => [f, 0])) as Record<Freshness, number>;
     for (const v of shown) c[freshnessOf((serverNow - Date.parse(v.gps_ts)) / 1000)]++;
@@ -62,7 +74,14 @@ export default function App() {
 
   return (
     <div className="app">
-      <MapContainer center={MIAMI} zoom={11} preferCanvas className="map" zoomControl={false}>
+      <MapContainer
+        center={MIAMI}
+        zoom={11}
+        preferCanvas
+        renderer={RENDERER}
+        className="map"
+        zoomControl={false}
+      >
         {/* OpenStreetMap's own tiles: no key, attribution required, fine for light use.
             Busier sites should move to a dedicated tile provider. */}
         <TileLayer
@@ -79,11 +98,17 @@ export default function App() {
             color={`#${selectedRoute.color ?? "334155"}`}
           />
         )}
-        <BusLayer vehicles={shown} routes={routesById} serverNow={serverNow} />
+        <BusLayer
+          vehicles={shown}
+          routes={routesById}
+          serverNow={serverNow}
+          onSelectRoute={setSelectedRouteId}
+        />
       </MapContainer>
 
       <Panel
         routes={routes}
+        activeByRoute={activeByRoute}
         selectedRouteId={selectedRouteId}
         onSelectRoute={setSelectedRouteId}
         showOutOfService={showOutOfService}
