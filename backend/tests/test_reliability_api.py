@@ -8,7 +8,7 @@ import pytest
 import redis
 from fastapi.testclient import TestClient
 
-from app.api import reliability, trips
+from app.api import live, reliability, trips
 from app.api.main import create_app
 from app.config import Settings
 from app.detection.job import Detector
@@ -145,3 +145,35 @@ def test_trip_not_started_and_unknown(client, monkeypatch):
     assert body["history"]["judged"] == 1 and body["history"]["showed_up"] == 0
     assert client.get("/api/trips/nope").status_code == 404
 
+
+def test_vehicle_delays(client, redis_url, monkeypatch):
+    now = datetime.fromisoformat("2026-11-30T08:30:00-05:00")
+    monkeypatch.setattr(trips, "utcnow", lambda: now)
+    monkeypatch.setattr(live, "utcnow", lambda: now)
+    monkeypatch.setitem(trips._delays_cache, "at", None)
+    r = redis.Redis.from_url(redis_url, decode_responses=True)
+    buses = {
+        # Heading to stop 3 (scheduled 08:10) at 08:27: 17 minutes late.
+        "d1": {"trip_id": "T1", "stop_id": "S3", "gps_ts": "2026-11-30T08:27:00-05:00"},
+        # Waiting at the first stop before its 08:40 departure: on time, not early.
+        "d2": {"trip_id": "T2", "stop_id": "S1", "gps_ts": "2026-11-30T08:30:00-05:00"},
+        # Not reporting a stop: no estimate.
+        "d3": {"trip_id": "T5", "stop_id": None, "gps_ts": "2026-11-30T08:30:00-05:00"},
+    }
+    for vid, b in buses.items():
+        r.hset(LATEST_KEY, vid, json.dumps({"vehicle_id": vid, "lat": 0, "lon": 0, **b}))
+    r.close()
+
+    delays = client.get("/api/vehicles/delays").json()["delays"]
+    assert delays["d1"] == 17 * 60
+    assert delays["d2"] == 0
+    assert "d3" not in delays
+
+
+def test_nearby_stops(client):
+    # About 100 m from Stop 2; the other stops are 2 km or more away.
+    body = client.get("/api/stops/nearby", params={"lat": 25.77, "lon": -80.281}).json()
+    assert [s["stop_id"] for s in body] == ["S2"]
+    assert sorted(body[0]["route_ids"]) == ["R1", "R2"]
+    assert 50 < body[0]["distance_m"] < 150
+    assert client.get("/api/stops/nearby", params={"lat": 200, "lon": 0}).status_code == 422

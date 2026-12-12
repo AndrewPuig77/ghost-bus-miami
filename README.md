@@ -217,6 +217,8 @@ npm run dev    # http://localhost:5173
 | `GET /api/report-cards` | Every route's grade over the last 30 days, worst first |
 | `GET /api/routes/{id}/report` | One route's report card, by day and by hour |
 | `GET /api/trips/{id}` | A running trip: how late it is now, next stop, path, and its track record |
+| `GET /api/vehicles/delays` | Roughly how late each bus is right now, from its next stop |
+| `GET /api/stops/nearby?lat=&lon=` | The closest stops within walking distance, with the routes serving them |
 | `GET /api/stops/{id}/departures` | Upcoming buses at a stop, with arrival ranges and live status |
 | `GET /api/alerts/key` | The push public key (404 while alerts are off) |
 | `POST /api/alerts` | Save a commute alert for this browser |
